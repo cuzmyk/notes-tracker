@@ -1,9 +1,10 @@
+import { AppHeader } from './components/AppHeader'
 import { BoardPage } from './pages/BoardPage'
 
 function App() {
   return (
     <main>
-      <h1>Трекер записок</h1>
+      <AppHeader title="Трекер записок" />
       <BoardPage />
     </main>
   )

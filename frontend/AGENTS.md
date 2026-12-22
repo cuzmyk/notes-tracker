@@ -9,7 +9,7 @@
 ## Структура
 
 - src/main.tsx — точка входа; src/App.tsx — корневой компонент
-- src/components/<Имя>/ — компоненты: <Имя>.tsx, <Имя>.test.tsx, <Имя>.module.css, index.ts; данные только через props
+- src/components/<Имя>/ — компоненты: <Имя>.tsx, <Имя>.test.tsx, index.ts, <Имя>.module.css при своих стилях; данные только через props
 - src/pages/<Имя>/ — страницы: загружают данные через src/api/ и держат состояние
 - src/api/ — единственное место доступа к данным (notesApi, notes.json, types.ts); компоненты не делают запросы и не импортируют JSON
 - src/features/ — чистые функции с тестами рядом (filter, formatDate); логику не класть в компоненты
