@@ -27,3 +27,9 @@
 - Стили — CSS Modules: <Имя>.module.css рядом с компонентом; глобальные стили только в src/index.css.
 - Без UI-библиотек и CSS-фреймворков.
 - Тексты интерфейса — на русском.
+
+## Перетаскивание (docs/adr/0002)
+
+- Только @dnd-kit/react, версия зафиксирована в package.json; импорты — из '@dnd-kit/react' и '@dnd-kit/react/sortable'.
+- Пакеты @dnd-kit/core, @dnd-kit/sortable, @dnd-kit/utilities не использовать.
+- Примеры кода сверять с официальной документацией нового API (dndkit.com/react) и типами в node_modules/@dnd-kit/react.
