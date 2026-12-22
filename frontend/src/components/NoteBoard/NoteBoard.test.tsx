@@ -17,6 +17,22 @@ describe('NoteBoard', () => {
     ])
   })
 
+  it('когда переставлять нельзя, у карточек нет ручек и лишних кнопок, после включения появляются только ручки', async () => {
+    const notes = [makeNote({ title: 'Первая' }), makeNote({ title: 'Вторая' })]
+    const props = { notes, hasActiveFilter: true, onResetFilter: vi.fn(), onOpenNote: vi.fn() }
+    const buttonNames = async () => {
+      // dnd-kit расставляет атрибуты доступности в следующем кадре
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      return screen.getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent)
+    }
+
+    const { rerender } = render(<NoteBoard {...props} canReorder={false} />)
+    expect(await buttonNames()).toEqual(['Первая', 'Вторая'])
+
+    rerender(<NoteBoard {...props} canReorder />)
+    expect(await buttonNames()).toEqual(['Первая', 'Переместить «Первая»', 'Вторая', 'Переместить «Вторая»'])
+  })
+
   it('без записок и без фильтра показывает «Записок пока нет»', () => {
     render(<NoteBoard notes={[]} hasActiveFilter={false} onResetFilter={vi.fn()} />)
 

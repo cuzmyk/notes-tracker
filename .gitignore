@@ -21,3 +21,6 @@ __pycache__/
 # Системное
 .DS_Store
 Thumbs.db
+
+# временные worktree субагентов Claude Code
+.claude/worktrees/

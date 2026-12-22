@@ -1,20 +1,33 @@
-import { useId } from 'react'
+import { type ReactNode, useId } from 'react'
 import type { Note } from '../../api/types'
 import { formatDate } from '../../features/formatDate'
 import styles from './NoteCard.module.css'
 
 export interface NoteCardProps {
   note: Note
+  /** Открыть записку: клик по карточке или Enter на её заголовке. */
+  onOpen?: () => void
+  /** Ручка перетаскивания; её создаёт доска. */
+  handle?: ReactNode
 }
 
-export function NoteCard({ note }: NoteCardProps) {
+export function NoteCard({ note, onOpen, handle }: NoteCardProps) {
   const titleId = useId()
 
   return (
     <article className={styles.card} aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.title}>
-        {note.title}
-      </h2>
+      <div className={styles.header}>
+        <h2 id={titleId} className={styles.title}>
+          {onOpen ? (
+            <button type="button" className={styles.open} onClick={onOpen}>
+              {note.title}
+            </button>
+          ) : (
+            note.title
+          )}
+        </h2>
+        {handle}
+      </div>
       {note.body && <p className={styles.body}>{note.body}</p>}
       {note.tags.length > 0 && (
         <ul className={styles.tags} aria-label="Теги">
