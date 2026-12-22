@@ -6,7 +6,7 @@
 ## Стек
 
 - frontend/: React 19.3, TypeScript 6.0, Vite 8.4, TanStack Query 5, openapi-typescript 7, Vitest 5.1, Testing Library, ESLint 10; Node 24 LTS, npm
-- backend/: Python 3.12, FastAPI 0.168, Pydantic 2.14, SQLAlchemy 2.1 (синхронная) + psycopg 3, Alembic 1.20, pytest 9.2, ruff 0.17; зависимости через uv 0.13; образ — backend/Dockerfile
+- backend/: Python 3.12, FastAPI 0.168, Pydantic 2.14, SQLAlchemy 2.1 (синхронная) + psycopg 3, Alembic 1.20, pwdlib 0.4 (Argon2), PyJWT 2.15, pytest 9.2, ruff 0.17; зависимости через uv 0.13; образ — backend/Dockerfile
 - База: PostgreSQL 17 в docker-compose.yml (корень) вместе с бэком; секреты — в .env, образец — .env.example
 - Точные версии — в frontend/package-lock.json и backend/uv.lock. Не обновляй мажорные версии.
 

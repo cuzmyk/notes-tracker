@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,7 +13,7 @@ from app.db import get_session_factory, make_engine
 from app.main import app
 from app.models import NoteRow, NoteTagRow, TagRow
 from app.schemas.notes import Note
-from tests.factories import make_note
+from tests.factories import auth_headers, make_note
 
 
 def count_rows(db: Session) -> dict[str, int]:
@@ -32,7 +33,7 @@ class TestAtomicity:
     @pytest.fixture
     def failing_client(self, client: TestClient) -> TestClient:
         # 500 приходит ответом, а не исключением в тесте.
-        return TestClient(app, raise_server_exceptions=False)
+        return TestClient(app, raise_server_exceptions=False, headers=client.headers)
 
     def test_failure_in_the_middle_of_create_leaves_nothing(
         self,
@@ -132,8 +133,9 @@ class TestQueryCount:
 
         assert len(response.json()) == len(notes)
         selects = [sql for sql in statements if sql.lstrip().startswith("SELECT")]
-        # Записки и теги всех записок — два запроса, а не 1 + N.
-        assert len(selects) == 2
+        # Пользователь по токену, записки и теги всех записок — три запроса,
+        # а не 2 + N.
+        assert len(selects) == 3
 
 
 class TestDatabaseUnavailable:
@@ -144,7 +146,8 @@ class TestDatabaseUnavailable:
         engine = make_engine("postgresql+psycopg://notes:secret-pw@db.invalid/notes")
         app.dependency_overrides[get_session_factory] = lambda: sessionmaker(engine)
         try:
-            yield TestClient(app)
+            # Токен проверяется без базы, а пользователя ищут уже в ней — 503.
+            yield TestClient(app, headers=auth_headers(uuid4()))
         finally:
             app.dependency_overrides.clear()
             engine.dispose()

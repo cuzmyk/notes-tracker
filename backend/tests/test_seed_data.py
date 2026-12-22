@@ -4,9 +4,13 @@ from typing import Any
 import pytest
 from sqlalchemy.orm import Session
 
+from app.models import UserRow
 from app.repository import NotesRepository
 from app.schemas.notes import Note
-from app.seed import SEED_PATH, seed
+from app.schemas.users import User
+from app.security import verify_password
+from app.seed import DEMO_EMAIL, SEED_PATH, seed
+from app.users import UsersRepository
 from tests.factories import make_note
 
 # Начальные данные бэка (раньше — моки фронта) по docs/contract.md.
@@ -46,23 +50,65 @@ def test_covers_edge_cases() -> None:
     assert any(len(note["body"].split("\n\n")) >= 3 for note in RAW)
 
 
-def test_seed_fills_empty_database_as_is(db: Session) -> None:
-    assert seed(db) == 20
+@pytest.fixture
+def demo(db: Session) -> UserRow:
+    """Служебный пользователь из миграции: тестовую базу тоже строят миграции."""
+    user = UsersRepository(db).get_by_email(DEMO_EMAIL)
+    assert user is not None
+    return user
 
-    stored = [note.model_dump(mode="json") for note in NotesRepository(db).list_notes()]
+
+DEMO_PASSWORD = "demo-password-1"
+
+
+def demo_notes(db: Session, demo: UserRow) -> list[dict[str, Any]]:
+    notes = NotesRepository(db).list_notes(demo.id)
+    return [note.model_dump(mode="json") for note in notes]
+
+
+def test_migration_creates_demo_who_cannot_log_in(demo: UserRow) -> None:
+    assert demo.password_hash is None
+
+
+def test_seed_fills_demo_board_as_is(db: Session, demo: UserRow) -> None:
+    assert seed(db, DEMO_PASSWORD) == 20
+
     # Все поля, порядок тегов и формат дат пережили запись в базу.
-    assert stored == sorted(RAW, key=lambda note: note["position"])
+    assert demo_notes(db, demo) == sorted(RAW, key=lambda note: note["position"])
 
 
-def test_second_seed_changes_nothing(db: Session) -> None:
-    seed(db)
+def test_seed_sets_demo_password_as_argon2_hash(db: Session, demo: UserRow) -> None:
+    seed(db, DEMO_PASSWORD)
 
-    assert seed(db) == 0
-    assert len(NotesRepository(db).list_notes()) == 20
+    assert demo.password_hash is not None
+    assert demo.password_hash.startswith("$argon2id$")
+    assert verify_password(DEMO_PASSWORD, demo.password_hash)
 
 
-def test_seed_skips_database_with_notes(db: Session) -> None:
-    NotesRepository(db).import_notes([make_note(title="Своя")])
+def test_second_seed_adds_nothing_but_follows_new_password(
+    db: Session, demo: UserRow
+) -> None:
+    seed(db, DEMO_PASSWORD)
 
-    assert seed(db) == 0
-    assert [note.title for note in NotesRepository(db).list_notes()] == ["Своя"]
+    assert seed(db, "another-password") == 0
+    assert len(demo_notes(db, demo)) == 20
+    assert verify_password("another-password", demo.password_hash)
+    assert not verify_password(DEMO_PASSWORD, demo.password_hash)
+
+
+def test_seed_skips_demo_with_notes(db: Session, demo: UserRow) -> None:
+    NotesRepository(db).import_notes(demo.id, [make_note(title="Своя")])
+
+    assert seed(db, DEMO_PASSWORD) == 0
+    assert [note["title"] for note in demo_notes(db, demo)] == ["Своя"]
+
+
+def test_seed_ignores_notes_of_other_users(
+    db: Session, demo: UserRow, owner: User
+) -> None:
+    NotesRepository(db).import_notes(owner.id, [make_note(title="Чужая")])
+
+    assert seed(db, DEMO_PASSWORD) == 20
+    assert [note.title for note in NotesRepository(db).list_notes(owner.id)] == [
+        "Чужая"
+    ]

@@ -2,22 +2,23 @@
 
 ## Команды
 
-- Всё вместе (из корня): docker compose up -d --build — база и бэк на :8000; при старте бэк применяет миграции и засевает пустую базу. Остановить: docker compose down (данные в томе остаются); с нуля: docker compose down -v.
+- Всё вместе (из корня): docker compose up -d --build — база и бэк на :8000; при старте бэк применяет миграции, задаёт пароль demo и засевает его доску, если она пуста. Бэку нужны JWT_SECRET и DEMO_PASSWORD в .env (образец — .env.example), без них он не стартует. Остановить: docker compose down (данные в томе остаются); с нуля: docker compose down -v.
 - Только база (из корня): docker compose up -d db — нужна для тестов, миграций и fastapi dev.
 - Из backend/, переменные — из ../.env через --env-file (сам .env не читать):
   - uv run --env-file ../.env pytest — тесты на базе notes_test
   - uv run --env-file ../.env alembic upgrade head · alembic downgrade -1 · alembic upgrade head --sql
-  - uv run --env-file ../.env fastapi dev app/main.py — сервер с перезагрузкой на :8000 (контейнер бэка перед этим остановить)
+  - uv run --env-file ../.env fastapi dev app/main.py — сервер с перезагрузкой на :8000 (контейнер бэка перед этим остановить); Swagger UI — /docs, вход кнопкой Authorize
   - uv run ruff check . · uv run ruff format --check .
 - Любая команда Python — через uv run, окружение вручную не активируется.
 
 ## Структура
 
-- app/main.py — создание приложения, роутеры, обработчики ошибок (404, 422, 503) и GET /api/health
-- app/routers/<ресурс>.py — эндпоинты; app/schemas/ — схемы, базовая с алиасами — base.py
-- app/db.py — движок, сессия на запрос (SessionDep), Base моделей; app/models.py — таблицы (docs/adr/0003)
-- app/repository.py — NotesRepository и исключения хранилища; app/store.py — зависимость NoteStoreDep для роутеров
-- app/seed.py — начальные данные из app/data/notes.json, только в пустую базу
+- app/main.py — создание приложения, роутеры, обработчики ошибок (404, 409, 422, 503), проверка JWT_SECRET при старте и GET /api/health
+- app/routers/<ресурс>.py — эндпоинты (auth.py — регистрация, вход, /api/me); app/schemas/ — схемы, базовая с алиасами — base.py
+- app/db.py — движок, сессия на запрос (SessionDep), Base моделей; app/models.py — таблицы (docs/adr/0003, users и notes.owner_id)
+- app/repository.py — NotesRepository и исключения хранилища; app/users.py — UsersRepository; app/store.py — зависимости NoteStoreDep и UsersDep
+- app/security.py — хэши паролей (pwdlib, Argon2) и JWT (PyJWT, HS256); app/auth.py — вход и зависимость get_current_user (CurrentUserDep)
+- app/seed.py — пароль demo из DEMO_PASSWORD и его записки из app/data/notes.json, если у demo их нет
 - migrations/ — Alembic; alembic.ini — только ASCII (на Windows Alembic читает его в кодировке системы)
 - tests/ — pytest; conftest.py — тестовая база, откат транзакции после теста, фикстуры client и db
 
@@ -37,6 +38,16 @@
 - После изменения схем или эндпоинтов — uv run python scripts/export_openapi.py и коммит docs/openapi.json.
 - Линтер ruff с правилами E, F, I, N, UP, B, SIM (N — имена в snake_case); форматирование — ruff format.
 
+## Доступ и безопасность
+
+- Записки и теги — только для вошедших: get_current_user подключён в dependencies роутеров notes и tags. Новый роутер с данными пользователя — так же. tests/test_isolation.py обходит все операции из схемы API и ждёт 401 без токена у всех, кроме PUBLIC_ROUTES.
+- Каждый метод NotesRepository принимает owner_id первым обязательным аргументом, и каждый запрос к notes фильтрует по нему (начало запроса — _owned). Эндпоинт передаёт user.id из CurrentUserDep.
+- Чужая записка — 404, как несуществующая, не 403. Соседи при перемещении — тоже только свои.
+- Новая операция с записками — тест изоляции в tests/test_isolation.py: пользователь Б получает 404 или пустой список, данные А не меняются.
+- Пароли — только pwdlib (PasswordHash.recommended(), Argon2id); hashlib рядом с паролями не использовать. Пароль и хэш не попадают в ответы, логи и токен.
+- Секрет токенов — только из JWT_SECRET, без значения по умолчанию в коде; алгоритм при проверке задан явно (HS256); в нагрузке только sub, iat, exp.
+- Ошибки входа — одно сообщение для неверного email и пароля; 401 по токену — без причины.
+
 ## База и миграции
 
 - Таблицы создаются только миграциями: create_all в коде приложения и тестов запрещён.
@@ -49,4 +60,5 @@
   - downgrade удаляет ровно то, что создал upgrade.
 - Тесты — только на базе с суффиксом _test (TEST_DATABASE_URL); фикстура пересоздаёт её и накатывает миграции, каждый тест откатывается. Рабочую базу тесты не трогают.
 - tests/test_migrations.py проверяет, что схема после миграций совпадает с моделями и что downgrade до base и обратно проходит.
-- Агент смотрит базу только ролью agent_readonly (SELECT и default privileges на будущие таблицы; создание — scripts/agent_readonly.sql). Подключение MCP со строкой этой роли — в личных настройках, не в репозитории. Пароль владельца базы агенту не нужен.
+- NOT NULL-столбец в таблицу с данными — три шага в одной миграции: столбец без NOT NULL → заполнение → NOT NULL и ограничения. Автогенерация делает столбец обязательным сразу; такую миграцию проверять на базе с данными (tests/test_migrations.py).
+- Агент смотрит базу только ролью agent_readonly (SELECT и default privileges на будущие таблицы; создание — scripts/agent_readonly.sql). Таблицу users (хэши паролей) роль не читает: миграция, создающая таблицу с секретами, сразу делает REVOKE от agent_readonly, а scripts/agent_readonly.sql повторяет его. Подключение MCP со строкой этой роли — в личных настройках, не в репозитории. Пароль владельца базы агенту не нужен.

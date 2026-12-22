@@ -13,3 +13,6 @@ GRANT USAGE ON SCHEMA public TO agent_readonly;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO agent_readonly;
 -- таблицы из будущих миграций тоже будут доступны на чтение
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO agent_readonly;
+-- кроме хэшей паролей (урок 14). Миграция d07aaeeb50d3 отзывает это право сама,
+-- если роль уже есть; здесь — на случай, когда роль создают после миграций.
+REVOKE ALL ON TABLE users FROM agent_readonly;

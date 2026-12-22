@@ -1,19 +1,49 @@
-"""Таблицы базы — схема из docs/adr/0003. Меняются только вместе с миграцией."""
+"""Таблицы базы — docs/adr/0003 (теги) и урок 14 (пользователи и владелец записки).
+
+Меняются только вместе с миграцией.
+"""
 
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, Double, ForeignKey, SmallInteger, String, Text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Double,
+    ForeignKey,
+    SmallInteger,
+    String,
+    Text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 from app.schemas.notes import TAG_MAX_LENGTH, TITLE_MAX_LENGTH
+from app.schemas.users import EMAIL_MAX_LENGTH
+
+
+class UserRow(Base):
+    __tablename__ = "users"
+    # Регистр приводит приложение, а ограничение страхует уникальность:
+    # «Alice@…» рядом с «alice@…» не появится, даже если запись пойдёт мимо него.
+    __table_args__ = (CheckConstraint("email = lower(email)", name="email_lowercase"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    email: Mapped[str] = mapped_column(String(EMAIL_MAX_LENGTH), unique=True)
+    # Только хэш Argon2 (app/security.py). NULL — войти нельзя: так миграция
+    # заводит служебного demo, пароль ему задаёт app/seed.py.
+    password_hash: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class NoteRow(Base):
     __tablename__ = "notes"
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
+    # Владелец. Каждый запрос к запискам фильтруется по нему (app/repository.py).
+    owner_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
     # varchar(n) в PostgreSQL считает символы, а не байты — как контракт.
     title: Mapped[str] = mapped_column(String(TITLE_MAX_LENGTH))
     body: Mapped[str] = mapped_column(Text)

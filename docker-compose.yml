@@ -25,6 +25,11 @@ services:
     environment:
       # Строка собирается из тех же переменных, что у базы; хост — имя сервиса db.
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      # Нужны только бэку. Без них он не стартует и пишет в лог, чего не хватает.
+      # «:?» здесь не годится: Compose проверяет весь файл, и без этих строк
+      # в .env не поднялась бы даже база (docker compose up -d db для тестов).
+      JWT_SECRET: ${JWT_SECRET:-}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
     depends_on:
       db:
         condition: service_healthy

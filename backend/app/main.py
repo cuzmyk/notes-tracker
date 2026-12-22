@@ -1,4 +1,6 @@
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI, Request, status
@@ -8,7 +10,9 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from app.repository import InvalidMoveError, NoteNotFoundError
-from app.routers import notes, tags
+from app.routers import auth, notes, tags
+from app.security import jwt_secret
+from app.users import EmailTakenError
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +21,15 @@ class HealthStatus(BaseModel):
     status: Literal["ok"]
 
 
-app = FastAPI(title="Трекер записок")
+@asynccontextmanager
+async def check_settings(_app: FastAPI) -> AsyncIterator[None]:
+    # Без секрета токенов сервер не стартует, а не падает на первом входе.
+    jwt_secret()
+    yield
+
+
+app = FastAPI(title="Трекер записок", lifespan=check_settings)
+app.include_router(auth.router)
 app.include_router(notes.router)
 app.include_router(tags.router)
 
@@ -26,6 +38,13 @@ app.include_router(tags.router)
 def note_not_found(_request: Request, _exc: NoteNotFoundError) -> JSONResponse:
     return JSONResponse(
         {"detail": "Note not found"}, status_code=status.HTTP_404_NOT_FOUND
+    )
+
+
+@app.exception_handler(EmailTakenError)
+def email_taken(_request: Request, _exc: EmailTakenError) -> JSONResponse:
+    return JSONResponse(
+        {"detail": "Email already registered"}, status_code=status.HTTP_409_CONFLICT
     )
 
 
