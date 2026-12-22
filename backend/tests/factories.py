@@ -1,10 +1,13 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from app.schemas.notes import Note
+from app.security import create_access_token
 
 CREATED_AT = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
+# Пароль тестовых пользователей (фикстура add_user).
+PASSWORD = "correct-horse-battery"
 _positions = iter(range(1024, 10**9, 1024))
 
 
@@ -35,6 +38,11 @@ class FakeClock:
     def advance(self, seconds: int = 60) -> datetime:
         self.now += timedelta(seconds=seconds)
         return self.now
+
+
+def auth_headers(user_id: UUID) -> dict[str, str]:
+    """Заголовок с действующим токеном пользователя — как после входа."""
+    return {"Authorization": f"Bearer {create_access_token(user_id)}"}
 
 
 def iso(value: datetime) -> str:

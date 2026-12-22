@@ -1,8 +1,11 @@
 import { type NoteDraft, type NoteDraftErrors, validateNoteDraft } from '../features/noteDraft'
+import { ApiError, apiFetch } from './client'
 import type { components } from './schema'
 
-// Единственное место, где фронт обращается к API (таблица эндпоинтов — docs/contract.md).
-// Пути относительные: в разработке /api проксирует dev-сервер Vite.
+// Записки и теги (таблица эндпоинтов — docs/contract.md). Запросы — только через
+// apiFetch (client.ts): токен и 401 разбирает она, здесь — 404 и 422 записок.
+
+export { ApiError } from './client'
 
 /** Записка — тип из схемы API (docs/openapi.json → npm run gen:api), руками не описывается. */
 export type Note = components['schemas']['Note']
@@ -26,17 +29,6 @@ export class NoteValidationError extends Error {
     super('Validation failed')
     this.name = 'NoteValidationError'
     this.errors = errors
-  }
-}
-
-/** Любой другой неуспешный ответ или сбой сети (status 0). */
-export class ApiError extends Error {
-  readonly status: number
-
-  constructor(status: number, message: string) {
-    super(message)
-    this.name = 'ApiError'
-    this.status = status
   }
 }
 
@@ -73,16 +65,7 @@ interface RequestOptions {
 }
 
 async function request(path: string, { method = 'GET', json, draft }: RequestOptions = {}) {
-  let response: Response
-  try {
-    response = await fetch(`/api${path}`, {
-      method,
-      headers: json === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: json === undefined ? undefined : JSON.stringify(json),
-    })
-  } catch {
-    throw new ApiError(0, 'Network error')
-  }
+  const response = await apiFetch(path, { method, json })
   if (response.ok) {
     return response
   }

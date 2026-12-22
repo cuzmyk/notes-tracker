@@ -5,13 +5,16 @@
 - Запросы приложения работают в точках сохранения внутри этой транзакции:
   их commit и rollback настоящие (app/db.py), но после теста не остаётся ничего.
 - База без суффикса _test не используется никогда: рабочие данные не пострадают.
+- client ходит с токеном пользователя owner, которому принадлежат записки
+  фикстуры notes; anon_client — без токена.
 
 Запуск из backend/: uv run --env-file ../.env pytest
 """
 
 import os
 import re
-from collections.abc import Iterator
+import secrets
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -26,8 +29,14 @@ from app.db import get_session_factory, make_engine
 from app.main import app
 from app.repository import NotesRepository
 from app.schemas.notes import Note
+from app.schemas.users import User
+from app.security import hash_password
 from app.store import get_clock
-from tests.factories import FakeClock
+from app.users import UsersRepository
+from tests.factories import PASSWORD, FakeClock, auth_headers
+
+# Свой секрет токенов на каждый прогон: тестам не нужен JWT_SECRET из .env.
+os.environ["JWT_SECRET"] = secrets.token_urlsafe(32)
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 TEST_DATABASE_NAME = re.compile(r"[a-z0-9_]+_test")
@@ -123,16 +132,55 @@ def notes() -> list[Note]:
     return []
 
 
+@pytest.fixture(scope="session")
+def password_hash() -> str:
+    """Argon2 нарочно медленный: хэш PASSWORD считается один раз на прогон."""
+    return hash_password(PASSWORD)
+
+
+AddUser = Callable[[str], User]
+
+
+@pytest.fixture
+def add_user(
+    session_factory: sessionmaker[Session], password_hash: str, clock: FakeClock
+) -> AddUser:
+    """Пользователь с паролем PASSWORD в базе теста."""
+
+    def add(email: str) -> User:
+        with session_factory() as session:
+            row = UsersRepository(session, clock=clock).create(email, password_hash)
+            session.commit()
+            return User(id=row.id, email=row.email)
+
+    return add
+
+
+@pytest.fixture
+def owner(add_user: AddUser) -> User:
+    """От его имени ходит client; ему принадлежат записки фикстуры notes."""
+    return add_user("owner@example.com")
+
+
 @pytest.fixture
 def client(
-    session_factory: sessionmaker[Session], notes: list[Note], clock: FakeClock
+    session_factory: sessionmaker[Session],
+    notes: list[Note],
+    clock: FakeClock,
+    owner: User,
 ) -> Iterator[TestClient]:
     with session_factory() as session:
-        NotesRepository(session).import_notes(notes)
+        NotesRepository(session).import_notes(owner.id, notes)
         session.commit()
     app.dependency_overrides[get_session_factory] = lambda: session_factory
     app.dependency_overrides[get_clock] = lambda: clock
     try:
-        yield TestClient(app)
+        yield TestClient(app, headers=auth_headers(owner.id))
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def anon_client(client: TestClient) -> TestClient:
+    """Без токена; тестовую базу и часы подставляет фикстура client."""
+    return TestClient(app)

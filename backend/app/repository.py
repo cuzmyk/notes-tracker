@@ -1,4 +1,8 @@
-"""Записки в PostgreSQL: те же операции, что у хранилища в памяти из урока 12.
+"""Записки в PostgreSQL. У каждой записки есть владелец (урок 14).
+
+Каждый метод принимает owner_id первым обязательным аргументом, и каждый запрос
+к notes фильтрует по нему: чужая записка для репозитория не существует, и в API
+это 404, как у несуществующей. Позиции считаются среди записок владельца.
 
 Репозиторий работает в сессии запроса и сам не делает commit: commit или rollback
 делает зависимость get_session (app/db.py), поэтому запрос сохраняется целиком
@@ -17,15 +21,17 @@ from app.models import NoteRow, NoteTagRow, TagRow
 from app.positions import POSITION_STEP, position_between, renumbered_positions
 from app.schemas.notes import Note, NoteCreate, NoteUpdate
 
-# Ключ advisory-блокировки порядка карточек: создание, перемещение и засев
-# идут по одному, чтобы две записки не получили одну позицию.
-POSITIONS_LOCK_KEY = 0x6E6F746573  # b"notes"
+# Первый ключ advisory-блокировки порядка карточек (b"note"); второй — хэш id
+# владельца. Создание, перемещение и засев у одного пользователя идут по одному,
+# чтобы две записки не получили одну позицию; разные пользователи друг друга
+# не ждут (разве что при совпадении хэшей — это лишь пауза, не ошибка).
+POSITIONS_LOCK_CLASS = 0x6E6F7465
 
 Clock = Callable[[], datetime]
 
 
 class NoteNotFoundError(Exception):
-    """Нет записки или соседа, названного при перемещении."""
+    """Нет записки или соседа, названного при перемещении, среди записок владельца."""
 
 
 class InvalidMoveError(Exception):
@@ -47,9 +53,9 @@ class NotesRepository:
         self._session = session
         self._clock = clock
 
-    def list_notes(self, tags: Collection[str] = ()) -> list[Note]:
+    def list_notes(self, owner_id: UUID, tags: Collection[str] = ()) -> list[Note]:
         """Записки по position; с тегами — «любой из выбранных». Два запроса."""
-        query = _with_tags(select(NoteRow)).order_by(*_BOARD_ORDER)
+        query = _with_tags(_owned(owner_id)).order_by(*_BOARD_ORDER)
         if tags:
             with_selected = (
                 select(NoteTagRow.note_id)
@@ -59,8 +65,11 @@ class NotesRepository:
             query = query.where(NoteRow.id.in_(with_selected))
         return [_to_note(row) for row in self._session.scalars(query)]
 
-    def list_tags(self) -> list[str]:
-        """Теги, которые есть хотя бы у одной записки, по кодам символов.
+    def get(self, owner_id: UUID, note_id: str) -> Note:
+        return _to_note(self._get(owner_id, note_id))
+
+    def list_tags(self, owner_id: UUID) -> list[str]:
+        """Теги записок владельца без повторов, по кодам символов.
 
         Сортировка в Python: сопоставление базы ставит «ё» рядом с «е»,
         а контракт — после «я» (docs/adr/0003).
@@ -68,17 +77,22 @@ class NotesRepository:
         names = self._session.scalars(
             select(TagRow.name)
             .join(NoteTagRow, NoteTagRow.tag_id == TagRow.id)
+            .join(NoteRow, NoteRow.id == NoteTagRow.note_id)
+            .where(NoteRow.owner_id == owner_id)
             .distinct()
         )
         return sorted(names)
 
-    def create(self, data: NoteCreate) -> Note:
-        self.lock_positions()
-        first = self._session.scalar(select(func.min(NoteRow.position)))
+    def create(self, owner_id: UUID, data: NoteCreate) -> Note:
+        self.lock_positions(owner_id)
+        first = self._session.scalar(
+            select(func.min(NoteRow.position)).where(NoteRow.owner_id == owner_id)
+        )
         position = position_between(None, first)
         now = self._clock()
         row = NoteRow(
             id=uuid4(),
+            owner_id=owner_id,
             title=data.title,
             body=data.body,
             position=POSITION_STEP if position is None else position,
@@ -90,11 +104,11 @@ class NotesRepository:
         self._session.flush()
         return _to_note(row)
 
-    def update(self, note_id: str, patch: NoteUpdate) -> Note:
+    def update(self, owner_id: UUID, note_id: str, patch: NoteUpdate) -> Note:
         """Меняет присланные поля; updatedAt — только при настоящем изменении."""
         # FOR UPDATE: две правки одной записки идут по очереди и не сталкиваются
         # на связях с тегами.
-        row = self._get(note_id, for_update=True)
+        row = self._get(owner_id, note_id, for_update=True)
         current = _to_note(row)
         changes = patch.model_dump(exclude_unset=True, by_alias=False)
         changed = {
@@ -118,24 +132,31 @@ class NotesRepository:
         self._session.flush()
         return _to_note(row)
 
-    def delete(self, note_id: str) -> None:
+    def delete(self, owner_id: UUID, note_id: str) -> None:
         """Связи с тегами удаляет база (ON DELETE CASCADE)."""
         result = self._session.execute(
-            delete(NoteRow).where(NoteRow.id == _parse_id(note_id))
+            delete(NoteRow).where(
+                NoteRow.id == _parse_id(note_id), NoteRow.owner_id == owner_id
+            )
         )
         if result.rowcount == 0:
             raise NoteNotFoundError
 
-    def move(self, note_id: str, prev_id: UUID | None, next_id: UUID | None) -> Note:
-        """Ставит записку между соседями; updatedAt не меняется (docs/contract.md)."""
-        self.lock_positions()
-        moving = self._get(note_id)
+    def move(
+        self, owner_id: UUID, note_id: str, prev_id: UUID | None, next_id: UUID | None
+    ) -> Note:
+        """Ставит записку между соседями; updatedAt не меняется (docs/contract.md).
+
+        Соседи — только из записок владельца: чужой id — 404, как неизвестный.
+        """
+        self.lock_positions(owner_id)
+        moving = self._get(owner_id, note_id)
         if moving.id in (prev_id, next_id):
             field = "prevId" if prev_id == moving.id else "nextId"
             raise InvalidMoveError(field, "A note cannot be its own neighbour")
-        prev = self._neighbour(prev_id)
-        next_ = self._neighbour(next_id)
-        self._check_neighbours(prev, next_)
+        prev = self._neighbour(owner_id, prev_id)
+        next_ = self._neighbour(owner_id, next_id)
+        self._check_neighbours(owner_id, prev, next_)
 
         position = position_between(
             prev.position if prev else None, next_.position if next_ else None
@@ -143,10 +164,10 @@ class NotesRepository:
         if position is not None:
             moving.position = position
         else:
-            # Зазор исчерпан: перенумеровать все записки в новом порядке.
+            # Зазор исчерпан: перенумеровать записки владельца в новом порядке.
             others = list(
                 self._session.scalars(
-                    select(NoteRow)
+                    _owned(owner_id)
                     .where(NoteRow.id != moving.id)
                     .order_by(*_BOARD_ORDER)
                 )
@@ -160,11 +181,12 @@ class NotesRepository:
         self._session.flush()
         return _to_note(moving)
 
-    def import_notes(self, notes: Iterable[Note]) -> None:
+    def import_notes(self, owner_id: UUID, notes: Iterable[Note]) -> None:
         """Записки как есть, с их id, позициями и датами: начальные данные, тесты."""
         for note in notes:
             row = NoteRow(
                 id=note.id,
+                owner_id=owner_id,
                 title=note.title,
                 body=note.body,
                 position=note.position,
@@ -175,12 +197,19 @@ class NotesRepository:
             self._session.add(row)
         self._session.flush()
 
-    def is_empty(self) -> bool:
-        return self._session.scalar(select(NoteRow.id).limit(1)) is None
+    def is_empty(self, owner_id: UUID) -> bool:
+        query = select(NoteRow.id).where(NoteRow.owner_id == owner_id).limit(1)
+        return self._session.scalar(query) is None
 
-    def lock_positions(self) -> None:
+    def lock_positions(self, owner_id: UUID) -> None:
         # Блокировка снимается сама в конце транзакции (commit или rollback).
-        self._session.execute(select(func.pg_advisory_xact_lock(POSITIONS_LOCK_KEY)))
+        self._session.execute(
+            select(
+                func.pg_advisory_xact_lock(
+                    POSITIONS_LOCK_CLASS, func.hashtext(str(owner_id))
+                )
+            )
+        )
 
     def _links(self, names: list[str]) -> list[NoteTagRow]:
         tags = self._tags_by_name(names)
@@ -192,6 +221,8 @@ class NotesRepository:
     def _tags_by_name(self, names: list[str]) -> dict[str, TagRow]:
         """Строки tags для имён; недостающие создаются.
 
+        Таблица tags общая: строка — только имя. Чей тег, решают связи
+        с записками, поэтому список тегов идёт через записки владельца.
         ON CONFLICT DO NOTHING: параллельный запрос с тем же новым тегом
         не падает на уникальности имени.
         """
@@ -205,8 +236,10 @@ class NotesRepository:
         rows = self._session.scalars(select(TagRow).where(TagRow.name.in_(names)))
         return {row.name: row for row in rows}
 
-    def _check_neighbours(self, prev: NoteRow | None, next_: NoteRow | None) -> None:
-        if prev is None and next_ is None and self._count() > 1:
+    def _check_neighbours(
+        self, owner_id: UUID, prev: NoteRow | None, next_: NoteRow | None
+    ) -> None:
+        if prev is None and next_ is None and self._count(owner_id) > 1:
             # Оба края сразу — это пустая доска; при других записках место не задано.
             raise InvalidMoveError(
                 "nextId", "At least one neighbour is required on a non-empty board"
@@ -216,20 +249,27 @@ class NotesRepository:
                 "nextId", "nextId must come after prevId on the board"
             )
 
-    def _count(self) -> int:
-        return self._session.scalar(select(func.count()).select_from(NoteRow)) or 0
+    def _count(self, owner_id: UUID) -> int:
+        query = (
+            select(func.count())
+            .select_from(NoteRow)
+            .where(NoteRow.owner_id == owner_id)
+        )
+        return self._session.scalar(query) or 0
 
-    def _get(self, note_id: str, *, for_update: bool = False) -> NoteRow:
-        query = _with_tags(select(NoteRow)).where(NoteRow.id == _parse_id(note_id))
+    def _get(
+        self, owner_id: UUID, note_id: str, *, for_update: bool = False
+    ) -> NoteRow:
+        query = _with_tags(_owned(owner_id)).where(NoteRow.id == _parse_id(note_id))
         row = self._session.scalar(query.with_for_update() if for_update else query)
         if row is None:
             raise NoteNotFoundError
         return row
 
-    def _neighbour(self, note_id: UUID | None) -> NoteRow | None:
+    def _neighbour(self, owner_id: UUID, note_id: UUID | None) -> NoteRow | None:
         if note_id is None:
             return None
-        row = self._session.get(NoteRow, note_id)
+        row = self._session.scalar(_owned(owner_id).where(NoteRow.id == note_id))
         if row is None:
             raise NoteNotFoundError
         return row
@@ -237,6 +277,11 @@ class NotesRepository:
 
 # id — последний ключ, чтобы порядок был однозначным при равных позициях.
 _BOARD_ORDER = (NoteRow.position, NoteRow.created_at, NoteRow.id)
+
+
+def _owned(owner_id: UUID) -> Select[tuple[NoteRow]]:
+    """Начало любого запроса записок: только записки владельца."""
+    return select(NoteRow).where(NoteRow.owner_id == owner_id)
 
 
 def _with_tags(query: Select[tuple[NoteRow]]) -> Select[tuple[NoteRow]]:
