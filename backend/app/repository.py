@@ -59,6 +59,9 @@ class NotesRepository:
             query = query.where(NoteRow.id.in_(with_selected))
         return [_to_note(row) for row in self._session.scalars(query)]
 
+    def get(self, note_id: str) -> Note:
+        return _to_note(self._get(note_id))
+
     def list_tags(self) -> list[str]:
         """Теги, которые есть хотя бы у одной записки, по кодам символов.
 

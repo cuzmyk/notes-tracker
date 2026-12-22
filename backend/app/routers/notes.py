@@ -29,6 +29,11 @@ def list_notes(
     return store.list_notes(parse_tags(tags))
 
 
+@router.get("/{note_id}", response_model=Note, responses=NOT_FOUND_RESPONSE)
+def get_note(note_id: str, store: NoteStoreDep) -> Note:
+    return store.get(note_id)
+
+
 @router.post("", response_model=Note, status_code=status.HTTP_201_CREATED)
 def create_note(data: NoteCreate, store: NoteStoreDep) -> Note:
     return store.create(data)

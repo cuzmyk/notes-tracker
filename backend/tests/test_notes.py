@@ -95,6 +95,31 @@ class TestTagFilter:
         assert titles(client, "?tags= ДОМ ,,") == ["Дом"]
 
 
+# ---------- GET /api/notes/{id} ----------
+
+
+class TestGetNote:
+    @pytest.fixture
+    def notes(self) -> list[Note]:
+        return [make_note(title="Одна", body="текст", tags=["дом"])]
+
+    def test_returns_note_with_all_fields(
+        self, client: TestClient, notes: list[Note]
+    ) -> None:
+        response = client.get(f"/api/notes/{notes[0].id}")
+
+        assert response.status_code == 200
+        assert response.json() == notes[0].model_dump(mode="json")
+        assert set(response.json()) == NOTE_KEYS
+
+    @pytest.mark.parametrize("bad_id", [str(uuid4()), "not-a-uuid"])
+    def test_unknown_note_gives_404(self, client: TestClient, bad_id: str) -> None:
+        response = client.get(f"/api/notes/{bad_id}")
+
+        assert response.status_code == 404
+        assert response.json() == {"detail": "Note not found"}
+
+
 # ---------- POST /api/notes ----------
 
 
