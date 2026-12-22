@@ -4,17 +4,33 @@ import { type NoteDraft, normalizeDraft, validateNoteDraft } from '../features/n
 
 // Поддельный бэк для тестов страниц: подменяет fetch и ведёт себя как API из
 // docs/contract.md (эталон — backend/app). Хранит записки в памяти теста.
+// Без опции users токен не нужен и записки общие — как до урока 14. С users —
+// вход, регистрация, /api/me, записки у каждого свои, без токена — 401.
 
 export interface FakeRequest {
   method: string
   path: string
   body: unknown
+  /** Токен из заголовка Authorization, если он был. */
+  token?: string
+}
+
+export interface FakeUser {
+  email: string
+  password: string
+  notes?: Note[]
+}
+
+export interface FakeApiOptions {
+  users?: FakeUser[]
 }
 
 export interface FakeApi {
   fetch: ReturnType<typeof vi.fn<typeof fetch>>
-  /** Записки «на сервере» по position. */
-  notes(): Note[]
+  /** Записки «на сервере» по position; с users — записки этого пользователя. */
+  notes(email?: string): Note[]
+  /** Все выданные токены перестают действовать — как истёкший срок. */
+  expireTokens(): void
   /** Запросы, которые получил «сервер», по порядку. */
   requests: FakeRequest[]
   /** Следующий запрос с таким методом и путём получит этот ответ. */
@@ -27,23 +43,60 @@ const STEP = 1024
 const NOW = '2026-12-22T12:00:00Z'
 
 /** Создаёт поддельный API и подставляет его вместо глобального fetch. */
-export function installFakeApi(initial: Note[] = []): FakeApi {
-  let store = initial.map(cloneNote)
+export function installFakeApi(initial: Note[] = [], options: FakeApiOptions = {}): FakeApi {
+  const withAuth = options.users !== undefined
+  // Записки по email владельца; без users — один общий ящик под ключом ''.
+  const accounts = new Map<string, { password: string; notes: Note[] }>()
+  for (const user of options.users ?? []) {
+    accounts.set(user.email, { password: user.password, notes: (user.notes ?? []).map(cloneNote) })
+  }
+  if (!withAuth) accounts.set('', { password: '', notes: initial.map(cloneNote) })
+  const tokens = new Map<string, string>()
+  let issued = 0
   const requests: FakeRequest[] = []
   type Reply = (request: FakeRequest, query: URLSearchParams) => Promise<Response>
   const overrides: Array<{ method: string; path: string | RegExp; reply: Reply }> = []
 
-  const sorted = () => [...store].sort((a, b) => a.position - b.position)
-  const find = (id: unknown) => store.find((note) => note.id === id)
+  const sortedOf = (email: string) =>
+    [...(accounts.get(email)?.notes ?? [])].sort((a, b) => a.position - b.position)
 
-  function handle({ method, path, body }: FakeRequest, query: URLSearchParams): Response {
+  function handle(request: FakeRequest, query: URLSearchParams): Response {
+    const { method, path, body, token } = request
+    if (method === 'POST' && path === '/api/auth/register') {
+      const { email: raw, password } = body as { email: string; password: string }
+      const email = raw.trim().toLowerCase()
+      if (accounts.has(email)) return json(409, { detail: 'Email already registered' })
+      if ([...password].length < 8) return validationErrorAt('password')
+      accounts.set(email, { password, notes: [] })
+      return json(201, { id: `user-${email}`, email })
+    }
+    if (method === 'POST' && path === '/api/auth/login') {
+      const { username, password } = body as { username: string; password: string }
+      const email = username.trim().toLowerCase()
+      if (accounts.get(email)?.password !== password || !withAuth) {
+        return json(401, { detail: 'Incorrect email or password' })
+      }
+      const issuedToken = `token-${++issued}`
+      tokens.set(issuedToken, email)
+      return json(200, { access_token: issuedToken, token_type: 'bearer' })
+    }
+
+    const owner = withAuth ? (token ? tokens.get(token) : undefined) : ''
+    if (owner === undefined) return json(401, { detail: 'Not authenticated' })
+    const account = accounts.get(owner)!
+    const sorted = () => sortedOf(owner)
+    const find = (id: unknown) => account.notes.find((note) => note.id === id)
+
+    if (method === 'GET' && path === '/api/me') {
+      return json(200, { id: `user-${owner}`, email: owner })
+    }
     if (method === 'GET' && path === '/api/notes') {
       const tags = (query.get('tags') ?? '').split(',').filter(Boolean)
       const notes = tags.length ? sorted().filter((n) => n.tags.some((t) => tags.includes(t))) : sorted()
       return json(200, notes)
     }
     if (method === 'GET' && path === '/api/tags') {
-      return json(200, [...new Set(store.flatMap((note) => note.tags))].sort())
+      return json(200, [...new Set(account.notes.flatMap((note) => note.tags))].sort())
     }
     if (method === 'POST' && path === '/api/notes') {
       const draft = checked(body as NoteDraft)
@@ -56,7 +109,7 @@ export function installFakeApi(initial: Note[] = []): FakeApi {
         createdAt: NOW,
         updatedAt: NOW,
       }
-      store.push(note)
+      account.notes.push(note)
       return json(201, note)
     }
 
@@ -72,7 +125,7 @@ export function installFakeApi(initial: Note[] = []): FakeApi {
       return json(200, note)
     }
     if (method === 'DELETE' && !action) {
-      store = store.filter((other) => other !== note)
+      account.notes = account.notes.filter((other) => other !== note)
       return new Response(null, { status: 204 })
     }
     if (method === 'POST' && action === 'move') {
@@ -90,8 +143,15 @@ export function installFakeApi(initial: Note[] = []): FakeApi {
   const fakeFetch = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input), 'http://localhost')
     const method = init?.method ?? 'GET'
-    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
-    const request = { method, path: url.pathname, body }
+    const body =
+      typeof init?.body === 'string'
+        ? JSON.parse(init.body)
+        : init?.body instanceof URLSearchParams
+          ? Object.fromEntries(init.body)
+          : undefined
+    const authorization = new Headers(init?.headers).get('Authorization')
+    const token = authorization?.startsWith('Bearer ') ? authorization.slice('Bearer '.length) : undefined
+    const request: FakeRequest = { method, path: url.pathname, body, token }
     requests.push(request)
 
     const index = overrides.findIndex(
@@ -107,7 +167,8 @@ export function installFakeApi(initial: Note[] = []): FakeApi {
 
   return {
     fetch: fakeFetch,
-    notes: () => sorted().map(cloneNote),
+    notes: (email = withAuth ? (options.users?.[0]?.email ?? '') : '') => sortedOf(email).map(cloneNote),
+    expireTokens: () => tokens.clear(),
     requests,
     respondOnce(method, path, response) {
       overrides.push({ method, path, reply: async () => response() })
@@ -132,6 +193,10 @@ export function installFakeApi(initial: Note[] = []): FakeApi {
 
 /** Ответ 422 в формате FastAPI с путём к полю. */
 export function validationError(field: 'title' | 'body' | 'tags', msg = 'Invalid value'): Response {
+  return validationErrorAt(field, msg)
+}
+
+export function validationErrorAt(field: string, msg = 'Invalid value'): Response {
   return json(422, { detail: [{ type: 'value_error', loc: ['body', field], msg }] })
 }
 
