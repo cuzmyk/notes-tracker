@@ -9,7 +9,7 @@
 ## Структура
 
 - app/main.py — создание приложения, подключение роутеров и GET /api/health
-- app/routers/ — эндпоинты, файл на ресурс; app/schemas/ — схемы Pydantic
+- Новые эндпоинты — в app/routers/<ресурс>.py, схемы — в app/schemas/; базовая схема с алиасами — app/schemas/base.py
 - tests/ — тесты pytest, файл на роутер; запросы через fastapi.testclient.TestClient
 
 ## Соглашения
@@ -18,4 +18,4 @@
 - Все пути API начинаются с /api.
 - JSON в camelCase через алиасы Pydantic (docs/adr/0001).
 - У каждого эндпоинта явно задана схема ответа (response_model).
-- Линтер ruff с правилами E, F, I, UP, B, SIM; форматирование — ruff format.
+- Линтер ruff с правилами E, F, I, N, UP, B, SIM (N — имена в snake_case); форматирование — ruff format.
