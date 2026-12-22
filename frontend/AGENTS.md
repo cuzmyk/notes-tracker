@@ -6,7 +6,7 @@
 - npm run lint · npm run typecheck · npm run test -- --run
 - npm run build — сборка в dist/
 - npm run gen:api — типы src/api/schema.d.ts из ../docs/openapi.json; npm run check:api — проверка, что они свежие
-- Бэк для разработки: контейнер notes-api на :8000 (см. backend/AGENTS.md); /api проксирует Vite
+- Бэк для разработки: docker compose up -d --build из корня — бэк на :8000 (см. backend/AGENTS.md); /api проксирует Vite. Войти можно demo@example.com с паролем из DEMO_PASSWORD или зарегистрироваться
 
 ## Структура
 
