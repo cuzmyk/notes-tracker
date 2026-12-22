@@ -1,0 +1,14 @@
+# В образ попадают только pyproject.toml, uv.lock, .python-version и app/.
+.env
+.env.*
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+tests
+scripts
+Dockerfile
+.dockerignore
+AGENTS.md
+CLAUDE.md
