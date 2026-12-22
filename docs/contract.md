@@ -57,7 +57,7 @@
 - Выбор нескольких тегов работает как «любой из выбранных»: видна записка, у которой есть хотя бы один выбранный тег.
 - Без выбранных тегов видны все записки.
 - Фильтр не меняет порядок: видимые записки остаются отсортированными по `position`.
-- Эталонная реализация и тесты — `frontend/src/features/filter.ts` и `filter.test.ts`.
+- Реализация — `GET /api/notes?tags=` и `GET /api/tags` (`backend/app/store.py`); тесты — `TestTagFilter` в `backend/tests/test_notes.py` и `backend/tests/test_tags.py`.
 
 ## Пример
 

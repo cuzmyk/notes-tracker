@@ -1,20 +1,25 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { type MoveTarget, type Note, NoteNotFoundError, NoteValidationError } from '../../api/notesApi'
 import {
-  createNote,
-  deleteNote,
-  listNotes,
-  type MoveTarget,
-  moveNote,
-  updateNote,
-} from '../../api/notesApi'
-import type { Note } from '../../api/notesApi'
+  useCreateNote,
+  useDeleteNote,
+  useMoveNote,
+  useNotes,
+  useTags,
+  useUpdateNote,
+} from '../../api/queries'
 import { NoteBoard } from '../../components/NoteBoard'
 import { NoteForm } from '../../components/NoteForm'
 import { NoteView } from '../../components/NoteView'
 import { Sidebar } from '../../components/Sidebar'
 import { TagFilter } from '../../components/TagFilter'
-import { collectTags, filterNotes } from '../../features/filter'
-import { draftFromNote, emptyDraft, isDraftChanged, type NoteDraft } from '../../features/noteDraft'
+import {
+  draftFromNote,
+  emptyDraft,
+  isDraftChanged,
+  type NoteDraft,
+  type NoteDraftErrors,
+} from '../../features/noteDraft'
 import {
   closedSidebar,
   isFormMode,
@@ -25,35 +30,31 @@ import {
 } from '../../features/sidebar'
 import styles from './BoardPage.module.css'
 
-type LoadState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; notes: Note[] }
-
 const UNSAVED_QUESTION = 'Есть несохранённые изменения. Выйти без сохранения?'
 
 export function BoardPage() {
-  const [loadState, setLoadState] = useState<LoadState>({ status: 'loading' })
   const [selectedTags, setSelectedTags] = useState<string[]>([])
   const [mode, setMode] = useState<SidebarMode>(closedSidebar)
   const [draft, setDraft] = useState<NoteDraft>(emptyDraft)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<NoteDraftErrors | undefined>()
   const [actionError, setActionError] = useState<string | null>(null)
   // Элемент, который открыл сайдбар: на него возвращается фокус после закрытия.
   const openerRef = useRef<HTMLElement | null>(null)
   const newNoteButtonRef = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => {
-    let cancelled = false
-    listNotes().then(
-      (notes) => {
-        if (!cancelled) setLoadState({ status: 'ready', notes })
-      },
-      () => {
-        if (!cancelled) setLoadState({ status: 'error' })
-      },
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  // Полный список — для сайдбара и перестановки; доска — с фильтром на сервере.
+  // Без фильтра это один и тот же запрос.
+  const allNotesQuery = useNotes()
+  const tagsQuery = useTags()
+  const tags = tagsQuery.data ?? []
+  // Выбранный тег, которого больше нет ни у одной записки, не учитывается.
+  const activeTags = tagsQuery.data ? selectedTags.filter((tag) => tags.includes(tag)) : selectedTags
+  const boardQuery = useNotes(activeTags)
+  const createMutation = useCreateNote()
+  const updateMutation = useUpdateNote()
+  const deleteMutation = useDeleteNote()
+  const moveMutation = useMoveNote()
 
   // После закрытия сайдбара фокус возвращается туда, откуда его открыли.
   useEffect(() => {
@@ -75,7 +76,7 @@ export function BoardPage() {
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [isSidebarOpen])
 
-  if (loadState.status === 'loading') {
+  if (allNotesQuery.isPending) {
     return (
       <p role="status" className={styles.status}>
         Загрузка записок…
@@ -83,7 +84,7 @@ export function BoardPage() {
     )
   }
 
-  if (loadState.status === 'error') {
+  if (allNotesQuery.isError) {
     return (
       <p role="alert" className={styles.status}>
         Не удалось загрузить записки
@@ -92,18 +93,13 @@ export function BoardPage() {
   }
 
   // Производные данные: вычисляются при каждой отрисовке, в state не хранятся.
-  const notes = loadState.notes
-  const tags = collectTags(notes)
-  const visibleNotes = filterNotes(notes, selectedTags)
-  const hasActiveFilter = selectedTags.length > 0
+  const notes = allNotesQuery.data
+  const visibleNotes = boardQuery.data ?? []
+  const hasActiveFilter = activeTags.length > 0
   const findNote = (id: string) => notes.find((note) => note.id === id)
   const editedNote = mode.kind === 'edit' ? findNote(mode.noteId) : undefined
   const originalDraft = editedNote ? draftFromNote(editedNote) : emptyDraft
   const isDirty = isFormMode(mode) && isDraftChanged(draft, originalDraft)
-
-  async function reload() {
-    setLoadState({ status: 'ready', notes: await listNotes() })
-  }
 
   function go(action: SidebarAction) {
     const next = sidebarTransition(mode, action)
@@ -117,6 +113,7 @@ export function BoardPage() {
       if (note) setDraft(draftFromNote(note))
     }
     setSaveError(null)
+    setFieldErrors(undefined)
     setMode(next)
   }
 
@@ -126,15 +123,28 @@ export function BoardPage() {
     go(action)
   }
 
+  function changeDraft(next: NoteDraft) {
+    setDraft(next)
+    setFieldErrors(undefined)
+  }
+
   async function handleSubmit(finalDraft: NoteDraft) {
     setSaveError(null)
+    setFieldErrors(undefined)
     try {
       const saved =
-        mode.kind === 'edit' ? await updateNote(mode.noteId, finalDraft) : await createNote(finalDraft)
-      await reload()
+        mode.kind === 'edit'
+          ? await updateMutation.mutateAsync({ id: mode.noteId, draft: finalDraft })
+          : await createMutation.mutateAsync(finalDraft)
       go({ type: 'saved', noteId: saved.id })
-    } catch {
-      setSaveError('Не удалось сохранить записку')
+    } catch (error) {
+      if (error instanceof NoteValidationError) {
+        setFieldErrors(error.errors)
+      } else if (error instanceof NoteNotFoundError) {
+        setSaveError('Записка уже удалена')
+      } else {
+        setSaveError('Не удалось сохранить записку')
+      }
     }
   }
 
@@ -142,23 +152,21 @@ export function BoardPage() {
     if (!window.confirm(`Удалить записку „${note.title}“?`)) return
     setActionError(null)
     try {
-      await deleteNote(note.id)
-      await reload()
+      await deleteMutation.mutateAsync(note.id)
       go({ type: 'deleted' })
-    } catch {
-      setActionError('Не удалось удалить записку')
+    } catch (error) {
+      // Записку уже удалили (например, в другой вкладке) — результат тот же.
+      if (error instanceof NoteNotFoundError) go({ type: 'deleted' })
+      else setActionError('Не удалось удалить записку')
     }
   }
 
-  async function handleMove(noteId: string, target: MoveTarget, reordered: Note[]) {
+  function handleMove(noteId: string, target: MoveTarget, reordered: Note[]) {
     setActionError(null)
-    setLoadState({ status: 'ready', notes: reordered })
-    try {
-      await moveNote(noteId, target)
-    } catch {
-      setActionError('Не удалось сохранить порядок')
-    }
-    await reload()
+    moveMutation.mutate(
+      { id: noteId, target, reordered },
+      { onError: () => setActionError('Не удалось сохранить порядок') },
+    )
   }
 
   const toggleTag = (tag: string) => {
@@ -193,10 +201,11 @@ export function BoardPage() {
         <NoteForm
           key={focusKey}
           draft={draft}
-          onChange={setDraft}
+          onChange={changeDraft}
           onSubmit={handleSubmit}
           onCancel={() => request({ type: 'cancel' })}
           submitError={saveError}
+          fieldErrors={fieldErrors}
         />
       </Sidebar>
     )
@@ -216,7 +225,7 @@ export function BoardPage() {
       </div>
       <TagFilter
         tags={tags}
-        selectedTags={selectedTags}
+        selectedTags={activeTags}
         onToggle={toggleTag}
         onReset={resetFilter}
       />
@@ -228,14 +237,20 @@ export function BoardPage() {
           {actionError}
         </p>
       )}
-      <NoteBoard
-        notes={visibleNotes}
-        hasActiveFilter={hasActiveFilter}
-        onResetFilter={resetFilter}
-        onOpenNote={(noteId) => request({ type: 'open', noteId })}
-        canReorder={!hasActiveFilter}
-        onMoveNote={handleMove}
-      />
+      {boardQuery.isError ? (
+        <p role="alert" className={styles.error}>
+          Не удалось загрузить записки
+        </p>
+      ) : (
+        <NoteBoard
+          notes={visibleNotes}
+          hasActiveFilter={hasActiveFilter}
+          onResetFilter={resetFilter}
+          onOpenNote={(noteId) => request({ type: 'open', noteId })}
+          canReorder={!hasActiveFilter}
+          onMoveNote={handleMove}
+        />
+      )}
       {sidebar}
     </section>
   )

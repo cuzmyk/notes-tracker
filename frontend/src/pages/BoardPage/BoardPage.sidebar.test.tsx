@@ -1,12 +1,12 @@
-import { render, screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Note } from '../../api/notesApi'
+import { type FakeApi, installFakeApi, validationError } from '../../test/fakeApi'
+import { renderWithQueryClient } from '../../test/renderWithQueryClient'
 import { BoardPage } from './BoardPage'
 
-// Сайдбар на настоящем notesApi: данные лежат в localStorage, как в браузере.
-
-const STORAGE_KEY = 'notes-tracker:notes'
+// Сайдбар на настоящих notesApi и TanStack Query; сервер — поддельный fetch в памяти.
 
 function note(id: string, position: number, title: string, overrides: Partial<Note> = {}): Note {
   return {
@@ -36,16 +36,18 @@ const field = (name: string) => screen.getByRole('textbox', { name })
 
 async function renderBoard() {
   const user = userEvent.setup()
-  render(<BoardPage />)
+  renderWithQueryClient(<BoardPage />)
   await screen.findByRole('list', { name: 'Записки' })
+  await screen.findByRole('group', { name: 'Фильтр по тегам' })
   return user
 }
 
 describe('BoardPage: сайдбар', () => {
   let confirmSpy: ReturnType<typeof vi.spyOn>
+  let api: FakeApi
 
   beforeEach(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(seed))
+    api = installFakeApi(seed)
     confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
   })
 
@@ -139,8 +141,9 @@ describe('BoardPage: сайдбар', () => {
     await user.click(screen.getByRole('button', { name: 'Удалить' }))
 
     expect(confirmSpy).toHaveBeenCalledWith('Удалить записку „Продукты“?')
-    expect(sidebar()).not.toBeInTheDocument()
+    await waitFor(() => expect(sidebar()).not.toBeInTheDocument())
     expect(cardTitles()).toEqual(['Созвон', 'Отчёт'])
+    expect(api.notes().map((note) => note.title)).toEqual(['Созвон', 'Отчёт'])
   })
 
   it('отмена в подтверждении удаления ничего не удаляет', async () => {
@@ -152,6 +155,7 @@ describe('BoardPage: сайдбар', () => {
 
     expect(screen.getByRole('complementary', { name: 'Продукты' })).toBeInTheDocument()
     expect(cardTitles()).toEqual(['Созвон', 'Продукты', 'Отчёт'])
+    expect(api.requests.some((request) => request.method === 'DELETE')).toBe(false)
   })
 
   it('Esc и «Закрыть» закрывают сайдбар', async () => {
@@ -220,16 +224,76 @@ describe('BoardPage: сайдбар', () => {
     const user = await renderBoard()
 
     await user.click(screen.getByRole('button', { name: 'работа' }))
+    await waitFor(() => expect(cardTitles()).toEqual(['Созвон', 'Отчёт']))
     await user.click(screen.getByRole('button', { name: 'Отчёт' }))
 
     expect(screen.getByRole('button', { name: 'работа' })).toHaveAttribute('aria-pressed', 'true')
     expect(cardTitles()).toEqual(['Созвон', 'Отчёт'])
   })
+
+  describe('ответы сервера', () => {
+    it('422 показывается у поля, фокус на нём, форма остаётся открытой', async () => {
+      api.respondOnce('POST', '/api/notes', () => validationError('title'))
+      const user = await renderBoard()
+      await user.click(screen.getByRole('button', { name: 'Новая записка' }))
+      await user.type(field('Заголовок'), 'Черновик')
+
+      await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+      expect(await screen.findByText('Сервер не принял это значение')).toBeInTheDocument()
+      expect(field('Заголовок')).toHaveAttribute('aria-invalid', 'true')
+      expect(field('Заголовок')).toHaveFocus()
+      expect(screen.getByRole('complementary', { name: 'Новая записка' })).toBeInTheDocument()
+
+      await user.type(field('Заголовок'), '!')
+      expect(screen.queryByText('Сервер не принял это значение')).not.toBeInTheDocument()
+    })
+
+    it('другая ошибка сохранения — общее сообщение, черновик не теряется', async () => {
+      api.respondOnce('PATCH', /^\/api\/notes\//, () => new Response(null, { status: 500 }))
+      const user = await renderBoard()
+      await user.click(screen.getByRole('button', { name: 'Созвон' }))
+      await user.click(screen.getByRole('button', { name: 'Редактировать' }))
+      await user.type(field('Заголовок'), '!')
+
+      await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+      expect(await screen.findByText('Не удалось сохранить записку')).toBeInTheDocument()
+      expect(field('Заголовок')).toHaveValue('Созвон!')
+    })
+
+    it('записка, которая после правки не подходит под фильтр, остаётся в просмотре', async () => {
+      const user = await renderBoard()
+      await user.click(screen.getByRole('button', { name: 'работа' }))
+      await waitFor(() => expect(cardTitles()).toEqual(['Созвон', 'Отчёт']))
+      await user.click(screen.getByRole('button', { name: 'Отчёт' }))
+      await user.click(screen.getByRole('button', { name: 'Редактировать' }))
+
+      await user.click(screen.getByRole('button', { name: 'Удалить тег «работа»' }))
+      await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+      expect(await screen.findByRole('complementary', { name: 'Отчёт' })).toBeInTheDocument()
+      await waitFor(() => expect(cardTitles()).toEqual(['Созвон']))
+    })
+
+    it('удалили последнюю записку с выбранным тегом — фильтр по нему снимается', async () => {
+      const user = await renderBoard()
+      await user.click(screen.getByRole('button', { name: 'покупки' }))
+      await waitFor(() => expect(cardTitles()).toEqual(['Продукты']))
+      await user.click(screen.getByRole('button', { name: 'Продукты' }))
+
+      await user.click(screen.getByRole('button', { name: 'Удалить' }))
+
+      await waitFor(() => expect(cardTitles()).toEqual(['Созвон', 'Отчёт']))
+      expect(screen.queryByRole('button', { name: 'покупки' })).not.toBeInTheDocument()
+      expect(screen.queryByText('Сбросьте фильтр, чтобы менять порядок')).not.toBeInTheDocument()
+    })
+  })
 })
 
 describe('BoardPage: перетаскивание и фильтр', () => {
   beforeEach(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(seed))
+    installFakeApi(seed)
   })
 
   it('без фильтра у каждой карточки есть ручка перетаскивания', async () => {
@@ -244,7 +308,7 @@ describe('BoardPage: перетаскивание и фильтр', () => {
 
     await user.click(screen.getByRole('button', { name: 'работа' }))
 
+    expect(await screen.findByText('Сбросьте фильтр, чтобы менять порядок')).toBeInTheDocument()
     expect(screen.queryAllByRole('button', { name: /^Переместить/ })).toHaveLength(0)
-    expect(screen.getByText('Сбросьте фильтр, чтобы менять порядок')).toBeInTheDocument()
   })
 })

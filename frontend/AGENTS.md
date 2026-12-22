@@ -11,9 +11,9 @@
 - src/main.tsx — точка входа; src/App.tsx — корневой компонент
 - src/components/<Имя>/ — компоненты: <Имя>.tsx, <Имя>.test.tsx, index.ts, <Имя>.module.css при своих стилях; данные только через props
 - src/pages/<Имя>/ — страницы: загружают данные через src/api/ и держат состояние
-- src/api/ — единственное место доступа к данным (notesApi, notes.json, types.ts); компоненты не делают запросы и не импортируют JSON; localStorage — только в notesApi.ts
-- src/features/ — чистые функции с тестами рядом (filter, formatDate, position, noteDraft, sidebar, reorder); лимиты полей — только из limits.ts; логику не класть в компоненты
-- src/test/ — setup.ts (jest-dom, очистка DOM и localStorage) и makeNote() для тестовых записок
+- src/api/ — единственное место доступа к данным: notesApi.ts (fetch по относительным путям /api/...), queries.ts (хуки TanStack Query), schema.d.ts (сгенерирован, руками не править); компоненты не делают запросы
+- src/features/ — чистые функции с тестами рядом (formatDate, noteDraft, sidebar, reorder); лимиты полей — только из limits.ts; логику не класть в компоненты
+- src/test/ — setup.ts (jest-dom, очистка, возврат fetch), makeNote(), installFakeApi() — поддельный API в памяти, renderWithQueryClient()
 
 ## Соглашения
 
@@ -43,4 +43,4 @@
 - Пакеты @dnd-kit/core, @dnd-kit/sortable, @dnd-kit/utilities не использовать.
 - Примеры кода сверять с официальной документацией нового API (dndkit.com/react) и типами в node_modules/@dnd-kit/react.
 - Когда перестановка выключена, useSortable не вызывать вовсе, даже с disabled: без ручки dnd-kit делает «кнопкой» сам элемент (role, tabindex, aria-disabled) и потом эти атрибуты не снимает.
-- Жест в jsdom не проверяется: порядок считают чистые функции (features/reorder, features/position), их и тестировать; мышь, касание и клавиатуру — руками в браузере.
+- Жест в jsdom не проверяется: соседей считает features/reorder, кэш при перестановке — useMoveNote; их и тестировать; мышь, касание и клавиатуру — руками в браузере.
