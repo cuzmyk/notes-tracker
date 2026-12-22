@@ -1,0 +1,21 @@
+[project]
+name = "notes-tracker-backend"
+version = "0.1.0"
+description = "Бэкенд трекера записок"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi[standard]>=0.168.4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "SIM"]
