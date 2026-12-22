@@ -1,0 +1,50 @@
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag {
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 0.9rem;
+  color: inherit;
+  cursor: pointer;
+  background: #fff;
+  border: 1px solid #d0d7de;
+  border-radius: 999px;
+}
+
+.tag[aria-pressed='true'] {
+  color: #fff;
+  background: #0969da;
+  border-color: #0969da;
+}
+
+.reset {
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 0.9rem;
+  color: #0969da;
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.tag:focus-visible,
+.reset:focus-visible {
+  outline: 2px solid #0969da;
+  outline-offset: 2px;
+}
