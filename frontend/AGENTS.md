@@ -5,6 +5,8 @@
 - npm run dev — dev-сервер на http://localhost:5173 (порт фиксирован)
 - npm run lint · npm run typecheck · npm run test -- --run
 - npm run build — сборка в dist/
+- npm run gen:api — типы src/api/schema.d.ts из ../docs/openapi.json; npm run check:api — проверка, что они свежие
+- Бэк для разработки: контейнер notes-api на :8000 (см. backend/AGENTS.md); /api проксирует Vite
 
 ## Структура
 
@@ -27,6 +29,10 @@
 - Стили — CSS Modules: <Имя>.module.css рядом с компонентом; глобальные стили только в src/index.css.
 - Без UI-библиотек и CSS-фреймворков.
 - Тексты интерфейса — на русском.
+- Типы данных API — только из src/api/schema.d.ts (псевдонимы в notesApi.ts); ручных интерфейсов записки не заводить.
+- Данные сервера — только через хуки из src/api/queries.ts; ответ сервера не копировать в useState. После мутации инвалидируются ключи notes и tags.
+- 422 от сервера показывается у полей формы (NoteValidationError → fieldErrors), остальные ошибки — общим сообщением.
+- openapi-typescript объявляет peer typescript ^5; в package.json стоит overrides на typescript проекта. При обновлении пакета проверь, что npm run gen:api и typecheck проходят.
 - id, createdAt, updatedAt и position ставит только notesApi: в компонентах нет new Date() и crypto.randomUUID().
 
 ## Сайдбар и формы
