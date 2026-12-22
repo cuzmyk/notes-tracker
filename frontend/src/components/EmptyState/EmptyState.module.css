@@ -1,0 +1,25 @@
+.empty {
+  padding: 48px 16px;
+  text-align: center;
+  color: #656d76;
+}
+
+.message {
+  margin: 0 0 12px;
+  font-size: 1.1rem;
+}
+
+.action {
+  padding: 6px 16px;
+  font: inherit;
+  color: #fff;
+  cursor: pointer;
+  background: #0969da;
+  border: none;
+  border-radius: 6px;
+}
+
+.action:focus-visible {
+  outline: 2px solid #0969da;
+  outline-offset: 2px;
+}
