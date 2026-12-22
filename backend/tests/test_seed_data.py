@@ -2,9 +2,12 @@ import json
 from typing import Any
 
 import pytest
+from sqlalchemy.orm import Session
 
+from app.repository import NotesRepository
 from app.schemas.notes import Note
-from app.store import SEED_PATH, get_note_store
+from app.seed import SEED_PATH, seed
+from tests.factories import make_note
 
 # Начальные данные бэка (раньше — моки фронта) по docs/contract.md.
 
@@ -43,9 +46,23 @@ def test_covers_edge_cases() -> None:
     assert any(len(note["body"].split("\n\n")) >= 3 for note in RAW)
 
 
-def test_application_store_starts_from_seed() -> None:
-    get_note_store.cache_clear()
-    try:
-        assert len(get_note_store().list_notes()) == 20
-    finally:
-        get_note_store.cache_clear()
+def test_seed_fills_empty_database_as_is(db: Session) -> None:
+    assert seed(db) == 20
+
+    stored = [note.model_dump(mode="json") for note in NotesRepository(db).list_notes()]
+    # Все поля, порядок тегов и формат дат пережили запись в базу.
+    assert stored == sorted(RAW, key=lambda note: note["position"])
+
+
+def test_second_seed_changes_nothing(db: Session) -> None:
+    seed(db)
+
+    assert seed(db) == 0
+    assert len(NotesRepository(db).list_notes()) == 20
+
+
+def test_seed_skips_database_with_notes(db: Session) -> None:
+    NotesRepository(db).import_notes([make_note(title="Своя")])
+
+    assert seed(db) == 0
+    assert [note.title for note in NotesRepository(db).list_notes()] == ["Своя"]

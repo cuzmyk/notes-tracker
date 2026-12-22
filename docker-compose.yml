@@ -1,0 +1,35 @@
+# База и бэк одной командой: docker compose up --build
+# Значения переменных — из .env рядом с этим файлом (образец — .env.example).
+services:
+  db:
+    # Мажорная версия зафиксирована: данные в томе совместимы только с ней.
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?задайте POSTGRES_USER в .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+      POSTGRES_DB: ${POSTGRES_DB:?задайте POSTGRES_DB в .env}
+    volumes:
+      # Путь для postgres:17 (PGDATA в образе); в postgres:18 он другой.
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports:
+      # Только для этой машины: тесты и подключение агента на чтение.
+      - "127.0.0.1:5432:5432"
+
+  backend:
+    build: ./backend
+    environment:
+      # Строка собирается из тех же переменных, что у базы; хост — имя сервиса db.
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgdata:

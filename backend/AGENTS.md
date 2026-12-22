@@ -1,17 +1,25 @@
 # Бэкенд
 
-## Команды (из backend/)
+## Команды
 
-- uv run fastapi dev app/main.py — сервер на http://localhost:8000, Swagger UI на /docs
-- uv run ruff check . · uv run ruff format --check . · uv run pytest
+- Всё вместе (из корня): docker compose up -d --build — база и бэк на :8000; при старте бэк применяет миграции и засевает пустую базу. Остановить: docker compose down (данные в томе остаются); с нуля: docker compose down -v.
+- Только база (из корня): docker compose up -d db — нужна для тестов, миграций и fastapi dev.
+- Из backend/, переменные — из ../.env через --env-file (сам .env не читать):
+  - uv run --env-file ../.env pytest — тесты на базе notes_test
+  - uv run --env-file ../.env alembic upgrade head · alembic downgrade -1 · alembic upgrade head --sql
+  - uv run --env-file ../.env fastapi dev app/main.py — сервер с перезагрузкой на :8000 (контейнер бэка перед этим остановить)
+  - uv run ruff check . · uv run ruff format --check .
 - Любая команда Python — через uv run, окружение вручную не активируется.
-- Docker: docker build -t notes-tracker-backend:dev . · docker run -d --name notes-api -p 8000:8000 notes-tracker-backend:dev; статус healthcheck — docker ps
 
 ## Структура
 
-- app/main.py — создание приложения, подключение роутеров и GET /api/health
-- Новые эндпоинты — в app/routers/<ресурс>.py, схемы — в app/schemas/; базовая схема с алиасами — app/schemas/base.py
-- tests/ — тесты pytest, файл на роутер; запросы через fastapi.testclient.TestClient
+- app/main.py — создание приложения, роутеры, обработчики ошибок (404, 422, 503) и GET /api/health
+- app/routers/<ресурс>.py — эндпоинты; app/schemas/ — схемы, базовая с алиасами — base.py
+- app/db.py — движок, сессия на запрос (SessionDep), Base моделей; app/models.py — таблицы (docs/adr/0003)
+- app/repository.py — NotesRepository и исключения хранилища; app/store.py — зависимость NoteStoreDep для роутеров
+- app/seed.py — начальные данные из app/data/notes.json, только в пустую базу
+- migrations/ — Alembic; alembic.ini — только ASCII (на Windows Alembic читает его в кодировке системы)
+- tests/ — pytest; conftest.py — тестовая база, откат транзакции после теста, фикстуры client и db
 
 ## Соглашения
 
@@ -19,8 +27,26 @@
 - Все пути API начинаются с /api.
 - JSON в camelCase через алиасы Pydantic (docs/adr/0001).
 - У каждого эндпоинта явно задана схема ответа (response_model).
-- Хранилище — только через зависимость (NoteStoreDep = Depends(get_note_store)); эндпоинты не импортируют хранилище напрямую, тесты подменяют его через app.dependency_overrides (фикстура client).
-- Коды ответов — строго по таблице эндпоинтов в docs/contract.md: ошибка — это код (404, 422), а не 200 с полем error. «Не найдено» и неверное перемещение — исключения хранилища, в коды их переводят обработчики в app/main.py.
+- Хранилище — только через зависимость NoteStoreDep; эндпоинты не знают, что под ней база. Смена хранения не трогает роутеры, схемы и docs/openapi.json.
+- Сессия — одна на запрос (SessionDep, scope="function": commit до отправки ответа, rollback при любой ошибке). Глобальной сессии нет; репозиторий сам не делает commit.
+- Запросы — через ORM или с параметрами; SQL из f-строк и конкатенации не собирать.
+- Теги списка записок — жадно (selectinload) одним дополнительным запросом; связи помечены lazy="raise", поэтому ленивая загрузка падает сразу, а не превращается в N+1.
+- Позиции меняются под advisory-блокировкой (NotesRepository.lock_positions) — создание, перемещение, засев.
+- Коды ответов — строго по таблице эндпоинтов в docs/contract.md: ошибка — это код (404, 422), а не 200 с полем error. «Не найдено» и неверное перемещение — исключения хранилища, в коды их переводят обработчики в app/main.py. Недоступная база — 503 {"detail": "Database unavailable"}, подробности только в лог.
 - CORS не включать: фронт ходит через прокси Vite на тот же адрес. Разрешение для всех источников запрещено.
 - После изменения схем или эндпоинтов — uv run python scripts/export_openapi.py и коммит docs/openapi.json.
 - Линтер ruff с правилами E, F, I, N, UP, B, SIM (N — имена в snake_case); форматирование — ruff format.
+
+## База и миграции
+
+- Таблицы создаются только миграциями: create_all в коде приложения и тестов запрещён.
+- Новая миграция — по навыку .claude/skills/new-migration. Миграции, слитые в main, не редактируются — только новая.
+- Чек-лист ревью миграции:
+  - длины строк и обязательность полей совпадают с docs/contract.md;
+  - уникальность имени тега, составной ключ у связей;
+  - каскадное удаление связей при удалении записки;
+  - индекс на notes.position;
+  - downgrade удаляет ровно то, что создал upgrade.
+- Тесты — только на базе с суффиксом _test (TEST_DATABASE_URL); фикстура пересоздаёт её и накатывает миграции, каждый тест откатывается. Рабочую базу тесты не трогают.
+- tests/test_migrations.py проверяет, что схема после миграций совпадает с моделями и что downgrade до base и обратно проходит.
+- Агент смотрит базу только ролью agent_readonly (SELECT и default privileges на будущие таблицы; создание — scripts/agent_readonly.sql). Подключение MCP со строкой этой роли — в личных настройках, не в репозитории. Пароль владельца базы агенту не нужен.

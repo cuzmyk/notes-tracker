@@ -7,7 +7,9 @@ description: Проверяет фронт или бэк трекера запи
 
 1. Определи сторону по изменённым файлам: frontend/, backend/ или обе.
 2. Фронт (из frontend/): npm run lint, npm run typecheck, npm run test -- --run.
-3. Бэк (из backend/): uv run ruff check ., uv run ruff format --check ., uv run pytest.
+3. Бэк (из backend/): uv run ruff check ., uv run ruff format --check .,
+   uv run --env-file ../.env pytest. Тестам нужна база: если она не поднята —
+   docker compose up -d db из корня. Сам .env не читай.
 4. Схема API — при проверке любой стороны, обе команды:
    из backend/ — uv run python scripts/export_openapi.py --check (docs/openapi.json
    совпадает с кодом бэка), из frontend/ — npm run check:api (src/api/schema.d.ts

@@ -14,6 +14,8 @@ WORKDIR /app
 COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen --no-dev --no-install-project
 
+COPY alembic.ini ./
+COPY migrations ./migrations
 COPY app ./app
 
 RUN useradd --create-home --uid 10001 appuser
@@ -26,4 +28,6 @@ EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=2)"]
 
-CMD ["fastapi", "run", "app/main.py", "--host", "0.0.0.0", "--port", "8000"]
+# Старт: миграции до head, начальные данные (только в пустую базу), сервер.
+# exec — сервер становится главным процессом и получает сигнал остановки.
+CMD ["sh", "-c", "alembic upgrade head && python -m app.seed && exec fastapi run app/main.py --host 0.0.0.0 --port 8000"]

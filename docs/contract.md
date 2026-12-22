@@ -39,6 +39,7 @@
 - `POST /api/notes` принимает `title` (обязательно), `body` (по умолчанию `""`) и `tags` (по умолчанию `[]`).
 - `PATCH` принимает любое подмножество `title`, `body`, `tags`; присланное поле не может быть `null`. Если значения не изменились, `updatedAt` остаётся прежним.
 - Неизвестный или не похожий на UUID `id` в пути — 404.
+- Если база недоступна, эндпоинты с данными отвечают 503 `{"detail": "Database unavailable"}` без деталей подключения; запрос можно повторить. `GET /api/health` от базы не зависит.
 - Машинная версия — `docs/openapi.json`: её выгружает `backend/scripts/export_openapi.py`, из неё `npm run gen:api` генерирует `frontend/src/api/schema.d.ts`. Оба файла коммитятся вместе с изменением API.
 
 ## Порядок карточек
@@ -57,7 +58,7 @@
 - Выбор нескольких тегов работает как «любой из выбранных»: видна записка, у которой есть хотя бы один выбранный тег.
 - Без выбранных тегов видны все записки.
 - Фильтр не меняет порядок: видимые записки остаются отсортированными по `position`.
-- Реализация — `GET /api/notes?tags=` и `GET /api/tags` (`backend/app/store.py`); тесты — `TestTagFilter` в `backend/tests/test_notes.py` и `backend/tests/test_tags.py`.
+- Реализация — `GET /api/notes?tags=` и `GET /api/tags` (`backend/app/repository.py`); тесты — `TestTagFilter` в `backend/tests/test_notes.py` и `backend/tests/test_tags.py`.
 
 ## Пример
 
