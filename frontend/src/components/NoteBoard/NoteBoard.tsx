@@ -1,7 +1,7 @@
 import { DragDropProvider, type DragEndEvent } from '@dnd-kit/react'
 import { isSortable, useSortable } from '@dnd-kit/react/sortable'
 import type { MoveTarget } from '../../api/notesApi'
-import type { Note } from '../../api/types'
+import type { Note } from '../../api/notesApi'
 import { moveItem, neighborsAt } from '../../features/reorder'
 import { EmptyState } from '../EmptyState'
 import { NoteCard } from '../NoteCard'

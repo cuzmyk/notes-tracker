@@ -1,5 +1,5 @@
 import { type ReactNode, useId } from 'react'
-import type { Note } from '../../api/types'
+import type { Note } from '../../api/notesApi'
 import { formatDate } from '../../features/formatDate'
 import styles from './NoteCard.module.css'
 

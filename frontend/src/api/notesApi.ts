@@ -7,11 +7,14 @@ import {
 } from '../features/noteDraft'
 import { POSITION_STEP, positionBetween, renumberedPositions } from '../features/position'
 import notesData from './notes.json'
-import type { Note } from './types'
+import type { components } from './schema'
 
 // Пока бэка нет, notesApi играет роль сервера: выдаёт id, даты и позиции,
 // проверяет данные по контракту и хранит записки в localStorage.
 // В уроке 12 тела функций заменят HTTP-запросы, сигнатуры останутся.
+
+/** Записка — тип из схемы API (docs/openapi.json → npm run gen:api), руками не описывается. */
+export type Note = components['schemas']['Note']
 
 const STORAGE_KEY = 'notes-tracker:notes'
 const seedNotes: Note[] = notesData

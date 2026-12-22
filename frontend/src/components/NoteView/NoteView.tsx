@@ -1,4 +1,4 @@
-import type { Note } from '../../api/types'
+import type { Note } from '../../api/notesApi'
 import { formatDate } from '../../features/formatDate'
 import styles from './NoteView.module.css'
 

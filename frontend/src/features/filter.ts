@@ -1,4 +1,4 @@
-import type { Note } from '../api/types'
+import type { Note } from '../api/notesApi'
 
 // Правила — docs/contract.md, раздел «Фильтр по тегам».
 

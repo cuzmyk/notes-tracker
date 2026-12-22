@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Note } from '../../api/types'
+import type { Note } from '../../api/notesApi'
 import { BoardPage } from './BoardPage'
 
 // Сайдбар на настоящем notesApi: данные лежат в localStorage, как в браузере.

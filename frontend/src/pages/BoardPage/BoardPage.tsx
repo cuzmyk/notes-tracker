@@ -7,7 +7,7 @@ import {
   moveNote,
   updateNote,
 } from '../../api/notesApi'
-import type { Note } from '../../api/types'
+import type { Note } from '../../api/notesApi'
 import { NoteBoard } from '../../components/NoteBoard'
 import { NoteForm } from '../../components/NoteForm'
 import { NoteView } from '../../components/NoteView'
