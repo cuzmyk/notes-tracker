@@ -1,206 +1,140 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Note } from './types'
+import { describe, expect, it, vi } from 'vitest'
+import { installFakeApi, validationError } from '../test/fakeApi'
+import { makeNote } from '../test/makeNote'
 import {
+  ApiError,
   createNote,
   deleteNote,
   listNotes,
+  listTags,
   moveNote,
   NoteNotFoundError,
   NoteValidationError,
   updateNote,
 } from './notesApi'
 
-const STORAGE_KEY = 'notes-tracker:notes'
-const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const draft = { title: 'Новая', body: 'текст', tags: ['дом'] }
 
-function store(notes: Note[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(notes))
-}
+describe('notesApi: запросы', () => {
+  it('listNotes без тегов — GET /api/notes, с тегами — ?tags= через запятую', async () => {
+    const api = installFakeApi([makeNote({ tags: ['дом'] }), makeNote({ tags: ['работа'] })])
 
-function note(id: string, position: number, title = id): Note {
-  return {
-    id,
-    title,
-    body: '',
-    tags: [],
-    position,
-    createdAt: '2026-10-25T09:00:00Z',
-    updatedAt: '2026-10-25T09:00:00Z',
-  }
-}
+    expect(await listNotes()).toHaveLength(2)
+    expect(await listNotes(['дом', 'отпуск'])).toHaveLength(1)
 
-const positions = (notes: Note[]) => Object.fromEntries(notes.map((n) => [n.id, n.position]))
-
-describe('notesApi', () => {
-  beforeEach(() => {
-    localStorage.clear()
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-12-22T10:00:00Z'))
+    expect(api.fetch.mock.calls.map(([url]) => decodeURIComponent(String(url)))).toEqual([
+      '/api/notes',
+      '/api/notes?tags=дом,отпуск',
+    ])
   })
 
-  afterEach(() => {
-    vi.useRealTimers()
+  it('listTags — GET /api/tags', async () => {
+    installFakeApi([makeNote({ tags: ['работа', 'дом'] })])
+
+    expect(await listTags()).toEqual(['дом', 'работа'])
   })
 
-  describe('listNotes', () => {
-    it('при пустом хранилище заполняет его из моков', async () => {
-      const notes = await listNotes()
+  it('createNote — POST с JSON-телом, возвращает записку сервера', async () => {
+    const api = installFakeApi()
 
-      expect(notes).toHaveLength(20)
-      expect(notes.map((n) => n.position)).toEqual([...notes.map((n) => n.position)].sort((a, b) => a - b))
-      expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull()
-    })
+    const note = await createNote(draft)
 
-    it('при повреждённом JSON заполняет хранилище заново, а не падает', async () => {
-      localStorage.setItem(STORAGE_KEY, '{не json')
-
-      expect(await listNotes()).toHaveLength(20)
-    })
-
-    it('при данных неверной формы заполняет хранилище заново', async () => {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify([{ id: 1 }]))
-
-      expect(await listNotes()).toHaveLength(20)
-    })
-
-    it('возвращает копии: правка результата не меняет хранилище', async () => {
-      store([note('a', 1024)])
-      const [first] = await listNotes()
-      first.title = 'изменено'
-      first.tags.push('тег')
-
-      const [again] = await listNotes()
-      expect(again.title).toBe('a')
-      expect(again.tags).toEqual([])
-    })
+    expect(api.requests).toEqual([{ method: 'POST', path: '/api/notes', body: draft }])
+    expect(api.fetch.mock.calls[0][1]?.headers).toEqual({ 'Content-Type': 'application/json' })
+    expect(note).toMatchObject({ ...draft, position: 1024 })
+    expect(note.id).toEqual(expect.any(String))
   })
 
-  describe('createNote', () => {
-    it('выдаёт id и даты, ставит записку в начало доски', async () => {
-      store([note('a', 1024), note('b', 2048)])
+  it('updateNote — PATCH /api/notes/{id}', async () => {
+    const existing = makeNote()
+    const api = installFakeApi([existing])
 
-      const created = await createNote({ title: 'Новая', body: 'текст', tags: ['дом'] })
+    const note = await updateNote(existing.id, draft)
 
-      expect(created.id).toMatch(UUID_V4)
-      expect(created.createdAt).toBe('2026-12-22T10:00:00.000Z')
-      expect(created.updatedAt).toBe(created.createdAt)
-      expect(created.position).toBe(0)
-      expect((await listNotes()).map((n) => n.id)).toEqual([created.id, 'a', 'b'])
-    })
-
-    it('на пустой доске даёт позицию 1024', async () => {
-      store([])
-
-      expect((await createNote({ title: 'Первая', body: '', tags: [] })).position).toBe(1024)
-    })
-
-    it('нормализует заголовок и теги, как сервер', async () => {
-      store([])
-
-      const created = await createNote({ title: '  Т  ', body: ' б ', tags: [' Дом', 'дом', 'РАБОТА '] })
-
-      expect(created.title).toBe('Т')
-      expect(created.body).toBe(' б ')
-      expect(created.tags).toEqual(['дом', 'работа'])
-    })
-
-    it('отклоняет невалидные данные и ничего не сохраняет', async () => {
-      store([])
-
-      await expect(createNote({ title: ' ', body: '', tags: [] })).rejects.toBeInstanceOf(
-        NoteValidationError,
-      )
-      expect(await listNotes()).toEqual([])
-    })
+    expect(api.requests).toEqual([
+      { method: 'PATCH', path: `/api/notes/${existing.id}`, body: draft },
+    ])
+    expect(note.title).toBe('Новая')
   })
 
-  describe('updateNote', () => {
-    it('меняет поля и updatedAt, не трогая createdAt и position', async () => {
-      store([note('a', 1024)])
+  it('deleteNote — DELETE /api/notes/{id}, ответ без тела', async () => {
+    const existing = makeNote()
+    const api = installFakeApi([existing])
 
-      const updated = await updateNote('a', { title: 'Новый заголовок' })
+    await expect(deleteNote(existing.id)).resolves.toBeUndefined()
 
-      expect(updated.title).toBe('Новый заголовок')
-      expect(updated.updatedAt).toBe('2026-12-22T10:00:00.000Z')
-      expect(updated.createdAt).toBe('2026-10-25T09:00:00Z')
-      expect(updated.position).toBe(1024)
-      expect((await listNotes())[0].title).toBe('Новый заголовок')
-    })
-
-    it('для несуществующей записки — NoteNotFoundError', async () => {
-      store([])
-
-      await expect(updateNote('нет', { title: 'x' })).rejects.toBeInstanceOf(NoteNotFoundError)
-    })
+    expect(api.requests).toEqual([
+      { method: 'DELETE', path: `/api/notes/${existing.id}`, body: undefined },
+    ])
+    expect(api.notes()).toEqual([])
   })
 
-  describe('deleteNote', () => {
-    it('удаляет записку', async () => {
-      store([note('a', 1024), note('b', 2048)])
+  it('moveNote — POST /api/notes/{id}/move с соседями', async () => {
+    const [first, second] = [makeNote({ position: 1024 }), makeNote({ position: 2048 })]
+    const api = installFakeApi([first, second])
 
-      await deleteNote('a')
+    const moved = await moveNote(first.id, { prevId: second.id, nextId: null })
 
-      expect((await listNotes()).map((n) => n.id)).toEqual(['b'])
-    })
+    expect(api.requests).toEqual([
+      {
+        method: 'POST',
+        path: `/api/notes/${first.id}/move`,
+        body: { prevId: second.id, nextId: null },
+      },
+    ])
+    expect(moved.position).toBe(3072)
+  })
+})
 
-    it('для несуществующей записки — NoteNotFoundError', async () => {
-      store([])
+describe('notesApi: ошибки', () => {
+  it('404 — NoteNotFoundError', async () => {
+    installFakeApi()
 
-      await expect(deleteNote('нет')).rejects.toBeInstanceOf(NoteNotFoundError)
-    })
+    await expect(
+      updateNote('00000000-0000-4000-8000-000000000000', draft),
+    ).rejects.toBeInstanceOf(NoteNotFoundError)
+    await expect(deleteNote('нет')).rejects.toBeInstanceOf(NoteNotFoundError)
   })
 
-  describe('moveNote', () => {
-    beforeEach(() => {
-      store([note('a', 1024), note('b', 2048), note('c', 3072), note('d', 4096)])
-    })
+  it('422 — NoteValidationError с текстом проверки фронта у нужного поля', async () => {
+    const api = installFakeApi()
+    api.respondOnce('POST', '/api/notes', () => validationError('tags'))
+    const tooManyTags = Array.from({ length: 11 }, (_, index) => `т${index}`)
 
-    it('между соседями — среднее позиций, остальные записки не меняются', async () => {
-      const moved = await moveNote('d', { prevId: 'a', nextId: 'b' })
+    const error = await createNote({ ...draft, tags: tooManyTags }).catch((caught: unknown) => caught)
 
-      expect(moved.position).toBe(1536)
-      expect(positions(await listNotes())).toEqual({ a: 1024, d: 1536, b: 2048, c: 3072 })
-    })
-
-    it('в начало и в конец доски', async () => {
-      await moveNote('c', { prevId: null, nextId: 'a' })
-      await moveNote('a', { prevId: 'd', nextId: null })
-
-      expect((await listNotes()).map((n) => n.id)).toEqual(['c', 'b', 'd', 'a'])
-      expect(positions(await listNotes())).toEqual({ c: 0, b: 2048, d: 4096, a: 5120 })
-    })
-
-    it('не меняет updatedAt', async () => {
-      const moved = await moveNote('d', { prevId: null, nextId: 'a' })
-
-      expect(moved.updatedAt).toBe('2026-10-25T09:00:00Z')
-    })
-
-    it('когда зазор исчерпан, перенумеровывает все записки в новом порядке', async () => {
-      store([note('a', 1024), note('b', 1024 + 1 / 2048), note('c', 3072)])
-
-      await moveNote('c', { prevId: 'a', nextId: 'b' })
-
-      const notes = await listNotes()
-      expect(notes.map((n) => n.id)).toEqual(['a', 'c', 'b'])
-      expect(notes.map((n) => n.position)).toEqual([1024, 2048, 3072])
-    })
-
-    it('для неизвестной записки или соседа — NoteNotFoundError', async () => {
-      await expect(moveNote('нет', { prevId: null, nextId: 'a' })).rejects.toBeInstanceOf(
-        NoteNotFoundError,
-      )
-      await expect(moveNote('a', { prevId: 'нет', nextId: null })).rejects.toBeInstanceOf(
-        NoteNotFoundError,
-      )
-    })
+    expect(error).toBeInstanceOf(NoteValidationError)
+    expect((error as NoteValidationError).errors).toEqual({ tags: 'Не больше 10 тегов' })
   })
 
-  it('изменения переживают «перезагрузку»: всё читается из хранилища', async () => {
-    store([])
-    const created = await createNote({ title: 'Сохранится', body: '', tags: [] })
+  it('422 по правилу, которого фронт не знает, — общая фраза у поля', async () => {
+    const api = installFakeApi()
+    api.respondOnce('POST', '/api/notes', () => validationError('title'))
 
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) as string) as Note[]
-    expect(raw.map((n) => n.id)).toEqual([created.id])
+    const error = await createNote(draft).catch((caught: unknown) => caught)
+
+    expect((error as NoteValidationError).errors).toEqual({ title: 'Сервер не принял это значение' })
+  })
+
+  it('422 без пути к полю формы — ApiError', async () => {
+    const api = installFakeApi()
+    api.respondOnce(
+      'POST',
+      '/api/notes',
+      () => new Response(JSON.stringify({ detail: [] }), { status: 422 }),
+    )
+
+    await expect(createNote(draft)).rejects.toMatchObject({ name: 'ApiError', status: 422 })
+  })
+
+  it('500 и сбой сети — ApiError', async () => {
+    const api = installFakeApi()
+    api.respondOnce('GET', '/api/notes', () => new Response(null, { status: 500 }))
+    await expect(listNotes()).rejects.toMatchObject({ name: 'ApiError', status: 500 })
+
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    const error = await listTags().catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(ApiError)
+    expect((error as ApiError).status).toBe(0)
   })
 })

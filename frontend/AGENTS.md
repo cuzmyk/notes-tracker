@@ -5,15 +5,17 @@
 - npm run dev — dev-сервер на http://localhost:5173 (порт фиксирован)
 - npm run lint · npm run typecheck · npm run test -- --run
 - npm run build — сборка в dist/
+- npm run gen:api — типы src/api/schema.d.ts из ../docs/openapi.json; npm run check:api — проверка, что они свежие
+- Бэк для разработки: контейнер notes-api на :8000 (см. backend/AGENTS.md); /api проксирует Vite
 
 ## Структура
 
 - src/main.tsx — точка входа; src/App.tsx — корневой компонент
 - src/components/<Имя>/ — компоненты: <Имя>.tsx, <Имя>.test.tsx, index.ts, <Имя>.module.css при своих стилях; данные только через props
 - src/pages/<Имя>/ — страницы: загружают данные через src/api/ и держат состояние
-- src/api/ — единственное место доступа к данным (notesApi, notes.json, types.ts); компоненты не делают запросы и не импортируют JSON; localStorage — только в notesApi.ts
-- src/features/ — чистые функции с тестами рядом (filter, formatDate, position, noteDraft, sidebar, reorder); лимиты полей — только из limits.ts; логику не класть в компоненты
-- src/test/ — setup.ts (jest-dom, очистка DOM и localStorage) и makeNote() для тестовых записок
+- src/api/ — единственное место доступа к данным: notesApi.ts (fetch по относительным путям /api/...), queries.ts (хуки TanStack Query), schema.d.ts (сгенерирован, руками не править); компоненты не делают запросы
+- src/features/ — чистые функции с тестами рядом (formatDate, noteDraft, sidebar, reorder); лимиты полей — только из limits.ts; логику не класть в компоненты
+- src/test/ — setup.ts (jest-dom, очистка, возврат fetch), makeNote(), installFakeApi() — поддельный API в памяти, renderWithQueryClient()
 
 ## Соглашения
 
@@ -27,6 +29,10 @@
 - Стили — CSS Modules: <Имя>.module.css рядом с компонентом; глобальные стили только в src/index.css.
 - Без UI-библиотек и CSS-фреймворков.
 - Тексты интерфейса — на русском.
+- Типы данных API — только из src/api/schema.d.ts (псевдонимы в notesApi.ts); ручных интерфейсов записки не заводить.
+- Данные сервера — только через хуки из src/api/queries.ts; ответ сервера не копировать в useState. После мутации инвалидируются ключи notes и tags.
+- 422 от сервера показывается у полей формы (NoteValidationError → fieldErrors), остальные ошибки — общим сообщением.
+- openapi-typescript объявляет peer typescript ^5; в package.json стоит overrides на typescript проекта. При обновлении пакета проверь, что npm run gen:api и typecheck проходят.
 - id, createdAt, updatedAt и position ставит только notesApi: в компонентах нет new Date() и crypto.randomUUID().
 
 ## Сайдбар и формы
@@ -43,4 +49,4 @@
 - Пакеты @dnd-kit/core, @dnd-kit/sortable, @dnd-kit/utilities не использовать.
 - Примеры кода сверять с официальной документацией нового API (dndkit.com/react) и типами в node_modules/@dnd-kit/react.
 - Когда перестановка выключена, useSortable не вызывать вовсе, даже с disabled: без ручки dnd-kit делает «кнопкой» сам элемент (role, tabindex, aria-disabled) и потом эти атрибуты не снимает.
-- Жест в jsdom не проверяется: порядок считают чистые функции (features/reorder, features/position), их и тестировать; мышь, касание и клавиатуру — руками в браузере.
+- Жест в jsdom не проверяется: соседей считает features/reorder, кэш при перестановке — useMoveNote; их и тестировать; мышь, касание и клавиатуру — руками в браузере.

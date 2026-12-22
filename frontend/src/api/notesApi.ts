@@ -1,20 +1,15 @@
-import {
-  hasErrors,
-  type NoteDraft,
-  type NoteDraftErrors,
-  normalizeDraft,
-  validateNoteDraft,
-} from '../features/noteDraft'
-import { POSITION_STEP, positionBetween, renumberedPositions } from '../features/position'
-import notesData from './notes.json'
-import type { Note } from './types'
+import { type NoteDraft, type NoteDraftErrors, validateNoteDraft } from '../features/noteDraft'
+import type { components } from './schema'
 
-// Пока бэка нет, notesApi играет роль сервера: выдаёт id, даты и позиции,
-// проверяет данные по контракту и хранит записки в localStorage.
-// В уроке 12 тела функций заменят HTTP-запросы, сигнатуры останутся.
+// Единственное место, где фронт обращается к API (таблица эндпоинтов — docs/contract.md).
+// Пути относительные: в разработке /api проксирует dev-сервер Vite.
 
-const STORAGE_KEY = 'notes-tracker:notes'
-const seedNotes: Note[] = notesData
+/** Записка — тип из схемы API (docs/openapi.json → npm run gen:api), руками не описывается. */
+export type Note = components['schemas']['Note']
+/** Новые соседи записки в полном списке; null — край доски. */
+export type MoveTarget = components['schemas']['MoveRequest']
+
+type ValidationErrorItem = components['schemas']['ValidationError']
 
 export class NoteNotFoundError extends Error {
   constructor() {
@@ -23,6 +18,7 @@ export class NoteNotFoundError extends Error {
   }
 }
 
+/** 422: ошибки по полям формы. */
 export class NoteValidationError extends Error {
   readonly errors: NoteDraftErrors
 
@@ -33,139 +29,91 @@ export class NoteValidationError extends Error {
   }
 }
 
-export interface MoveTarget {
-  /** Новый сосед сверху в полном списке; null — начало доски. */
-  prevId: string | null
-  /** Новый сосед снизу в полном списке; null — конец доски. */
-  nextId: string | null
-}
+/** Любой другой неуспешный ответ или сбой сети (status 0). */
+export class ApiError extends Error {
+  readonly status: number
 
-export async function listNotes(): Promise<Note[]> {
-  return sorted(readNotes()).map(cloneNote)
-}
-
-export async function createNote(input: NoteDraft): Promise<Note> {
-  const draft = checkedDraft(input)
-  const notes = sorted(readNotes())
-  const timestamp = new Date().toISOString()
-  const note: Note = {
-    id: crypto.randomUUID(),
-    ...draft,
-    position: positionBetween(null, notes[0]?.position ?? null) ?? POSITION_STEP,
-    createdAt: timestamp,
-    updatedAt: timestamp,
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
   }
-  writeNotes([note, ...notes])
-  return cloneNote(note)
 }
 
-export async function updateNote(id: string, patch: Partial<NoteDraft>): Promise<Note> {
-  const notes = readNotes()
-  const index = notes.findIndex((note) => note.id === id)
-  if (index === -1) {
-    throw new NoteNotFoundError()
-  }
-  const current = notes[index]
-  const draft = checkedDraft({
-    title: patch.title ?? current.title,
-    body: patch.body ?? current.body,
-    tags: patch.tags ?? current.tags,
-  })
-  const updated: Note = { ...current, ...draft, updatedAt: new Date().toISOString() }
-  notes[index] = updated
-  writeNotes(notes)
-  return cloneNote(updated)
+export async function listNotes(tags: readonly string[] = []): Promise<Note[]> {
+  const query = tags.length > 0 ? `?${new URLSearchParams({ tags: tags.join(',') })}` : ''
+  return (await request(`/notes${query}`)).json()
+}
+
+export async function listTags(): Promise<string[]> {
+  return (await request('/tags')).json()
+}
+
+export async function createNote(draft: NoteDraft): Promise<Note> {
+  return (await request('/notes', { method: 'POST', json: draft, draft })).json()
+}
+
+export async function updateNote(id: string, draft: NoteDraft): Promise<Note> {
+  return (await request(`/notes/${id}`, { method: 'PATCH', json: draft, draft })).json()
 }
 
 export async function deleteNote(id: string): Promise<void> {
-  const notes = readNotes()
-  const remaining = notes.filter((note) => note.id !== id)
-  if (remaining.length === notes.length) {
-    throw new NoteNotFoundError()
-  }
-  writeNotes(remaining)
+  await request(`/notes/${id}`, { method: 'DELETE' })
 }
 
 export async function moveNote(id: string, target: MoveTarget): Promise<Note> {
-  const notes = sorted(readNotes())
-  const moving = notes.find((note) => note.id === id)
-  if (!moving) {
-    throw new NoteNotFoundError()
-  }
-  const others = notes.filter((note) => note.id !== id)
-  const prev = target.prevId === null ? null : others.find((note) => note.id === target.prevId)
-  const next = target.nextId === null ? null : others.find((note) => note.id === target.nextId)
-  if (prev === undefined || next === undefined) {
-    throw new NoteNotFoundError()
-  }
-
-  const position = positionBetween(prev?.position ?? null, next?.position ?? null)
-  let result: Note[]
-  if (position !== null) {
-    result = notes.map((note) => (note.id === id ? { ...note, position } : note))
-  } else {
-    // Зазор исчерпан: перенумеровать всё в новом порядке.
-    const insertAt = prev ? others.indexOf(prev) + 1 : 0
-    const ordered = [...others.slice(0, insertAt), moving, ...others.slice(insertAt)]
-    const positions = renumberedPositions(ordered.length)
-    result = ordered.map((note, index) => ({ ...note, position: positions[index] }))
-  }
-  writeNotes(result)
-  return cloneNote(result.find((note) => note.id === id) as Note)
+  return (await request(`/notes/${id}/move`, { method: 'POST', json: target })).json()
 }
 
-function checkedDraft(input: NoteDraft): NoteDraft {
-  const draft = normalizeDraft(input)
-  const errors = validateNoteDraft(draft)
-  if (hasErrors(errors)) {
-    throw new NoteValidationError(errors)
-  }
-  return draft
+interface RequestOptions {
+  method?: string
+  json?: unknown
+  /** Черновик формы: по нему ответ 422 превращается в ошибки полей. */
+  draft?: NoteDraft
 }
 
-function readNotes(): Note[] {
-  const raw = localStorage.getItem(STORAGE_KEY)
-  if (raw !== null) {
-    try {
-      const parsed: unknown = JSON.parse(raw)
-      if (Array.isArray(parsed) && parsed.every(isNote)) {
-        return parsed
-      }
-    } catch {
-      // Повреждённый JSON — ниже хранилище заполнится заново.
+async function request(path: string, { method = 'GET', json, draft }: RequestOptions = {}) {
+  let response: Response
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      headers: json === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: json === undefined ? undefined : JSON.stringify(json),
+    })
+  } catch {
+    throw new ApiError(0, 'Network error')
+  }
+  if (response.ok) {
+    return response
+  }
+  if (response.status === 404) {
+    throw new NoteNotFoundError()
+  }
+  if (response.status === 422 && draft) {
+    const body: { detail?: ValidationErrorItem[] } = await response.json().catch(() => ({}))
+    const errors = fieldErrors(body.detail ?? [], draft)
+    if (Object.keys(errors).length > 0) {
+      throw new NoteValidationError(errors)
     }
   }
-  const seeded = seedNotes.map(cloneNote)
-  writeNotes(seeded)
-  return seeded
+  throw new ApiError(response.status, `HTTP ${response.status}`)
 }
 
-function writeNotes(notes: Note[]): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(notes))
-}
+const FIELDS = ['title', 'body', 'tags'] as const
+const SERVER_REJECTED = 'Сервер не принял это значение'
 
-function sorted(notes: Note[]): Note[] {
-  return [...notes].sort((a, b) => a.position - b.position)
-}
-
-function cloneNote(note: Note): Note {
-  return { ...note, tags: [...note.tags] }
-}
-
-function isNote(value: unknown): value is Note {
-  if (typeof value !== 'object' || value === null) {
-    return false
+/**
+ * Ошибки 422 по полям формы. Текст — как у проверки на фронте (правила общие,
+ * docs/contract.md); если фронт ошибки в поле не видит — общая фраза у поля.
+ */
+function fieldErrors(detail: ValidationErrorItem[], draft: NoteDraft): NoteDraftErrors {
+  const local = validateNoteDraft(draft)
+  const errors: NoteDraftErrors = {}
+  for (const item of detail) {
+    const field = FIELDS.find((name) => item.loc[0] === 'body' && item.loc[1] === name)
+    if (field && !errors[field]) {
+      errors[field] = local[field] ?? SERVER_REJECTED
+    }
   }
-  const note = value as Record<string, unknown>
-  return (
-    typeof note.id === 'string' &&
-    typeof note.title === 'string' &&
-    typeof note.body === 'string' &&
-    Array.isArray(note.tags) &&
-    note.tags.every((tag) => typeof tag === 'string') &&
-    typeof note.position === 'number' &&
-    Number.isFinite(note.position) &&
-    typeof note.createdAt === 'string' &&
-    typeof note.updatedAt === 'string'
-  )
+  return errors
 }

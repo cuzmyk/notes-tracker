@@ -7,6 +7,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // Браузер ходит на тот же адрес, что и страница; CORS на бэке не нужен (урок 12).
+    proxy: { '/api': 'http://localhost:8000' },
   },
   test: {
     environment: 'jsdom',

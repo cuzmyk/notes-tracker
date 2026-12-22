@@ -1,4 +1,4 @@
-import type { Note } from '../api/types'
+import type { Note } from '../api/notesApi'
 import { BODY_MAX_LENGTH, TAG_MAX_LENGTH, TAGS_MAX_COUNT, TITLE_MAX_LENGTH } from './limits'
 
 /** То, что клиент задаёт сам: остальные поля выдаёт сервер (docs/contract.md). */

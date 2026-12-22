@@ -1,4 +1,4 @@
-import type { Note } from '../api/types'
+import type { Note } from '../api/notesApi'
 
 let counter = 0
 

@@ -100,6 +100,24 @@ describe('NoteForm', () => {
     })
   })
 
+  it('показывает ошибки сервера у полей и ставит фокус на первое из них', () => {
+    render(
+      <NoteForm
+        draft={{ title: 'Т', body: '', tags: [] }}
+        onChange={vi.fn()}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        fieldErrors={{ body: 'Сервер не принял это значение', tags: 'Не больше 10 тегов' }}
+      />,
+    )
+
+    const body = screen.getByRole('textbox', { name: 'Текст' })
+    expect(body).toHaveAccessibleDescription('Сервер не принял это значение')
+    expect(body).toHaveFocus()
+    expect(tagsInput()).toHaveAttribute('aria-invalid', 'true')
+    expect(title()).toHaveAttribute('aria-invalid', 'false')
+  })
+
   it('«Отмена» вызывает обработчик', async () => {
     const onCancel = vi.fn()
     render(<Harness onCancel={onCancel} />)

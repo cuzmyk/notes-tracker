@@ -1,4 +1,4 @@
-import { type FormEvent, type KeyboardEvent, useId, useRef, useState } from 'react'
+import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 import {
   addTags,
   hasErrors,
@@ -15,11 +15,20 @@ export interface NoteFormProps {
   onCancel: () => void
   /** Ошибка сохранения от notesApi; показывается над кнопками. */
   submitError?: string | null
+  /** Ошибки сервера (422) по полям; показываются у полей до следующей правки. */
+  fieldErrors?: NoteDraftErrors
 }
 
 type Field = keyof NoteDraftErrors
 
-export function NoteForm({ draft, onChange, onSubmit, onCancel, submitError }: NoteFormProps) {
+export function NoteForm({
+  draft,
+  onChange,
+  onSubmit,
+  onCancel,
+  submitError,
+  fieldErrors,
+}: NoteFormProps) {
   const ids = { title: useId(), body: useId(), tags: useId(), tagsHint: useId() }
   const [tagInput, setTagInput] = useState('')
   const [touched, setTouched] = useState<Record<Field, boolean>>({
@@ -33,7 +42,16 @@ export function NoteForm({ draft, onChange, onSubmit, onCancel, submitError }: N
   const tagsRef = useRef<HTMLInputElement>(null)
 
   const errors = validateNoteDraft(draft)
-  const shownError = (field: Field) => (touched[field] || submitAttempted ? errors[field] : undefined)
+  const shownError = (field: Field) =>
+    (touched[field] || submitAttempted ? errors[field] : undefined) ?? fieldErrors?.[field]
+
+  // Пришли ошибки сервера — фокус на первое поле с ошибкой, как при проверке на фронте.
+  useEffect(() => {
+    if (!fieldErrors) return
+    const refs = { title: titleRef, body: bodyRef, tags: tagsRef }
+    const firstInvalid = (['title', 'body', 'tags'] as const).find((field) => fieldErrors[field])
+    if (firstInvalid) refs[firstInvalid].current?.focus()
+  }, [fieldErrors])
   const markTouched = (field: Field) => setTouched((current) => ({ ...current, [field]: true }))
 
   const commitTagInput = (input: string) => {
