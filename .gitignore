@@ -1,0 +1,23 @@
+# Node и сборка фронта
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Секреты: в репозитории только .env.example
+.env
+.env.*
+!.env.example
+
+# Личные настройки агента
+.claude/settings.local.json
+
+# Системное
+.DS_Store
+Thumbs.db
