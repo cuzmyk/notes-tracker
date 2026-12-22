@@ -1,0 +1,56 @@
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag {
+  padding: 2px 8px;
+  font-size: 0.85rem;
+  color: #0550ae;
+  background: #ddf4ff;
+  border-radius: 999px;
+}
+
+.dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0;
+  font-size: 0.85rem;
+  color: #656d76;
+}
+
+.dates div {
+  display: flex;
+  gap: 6px;
+}
+
+.dates dt::after {
+  content: ':';
+}
+
+.dates dd {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
