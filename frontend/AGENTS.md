@@ -11,9 +11,9 @@
 - src/main.tsx — точка входа; src/App.tsx — корневой компонент
 - src/components/<Имя>/ — компоненты: <Имя>.tsx, <Имя>.test.tsx, index.ts, <Имя>.module.css при своих стилях; данные только через props
 - src/pages/<Имя>/ — страницы: загружают данные через src/api/ и держат состояние
-- src/api/ — единственное место доступа к данным (notesApi, notes.json, types.ts); компоненты не делают запросы и не импортируют JSON
-- src/features/ — чистые функции с тестами рядом (filter, formatDate); логику не класть в компоненты
-- src/test/ — setup.ts (jest-dom, очистка) и makeNote() для тестовых записок
+- src/api/ — единственное место доступа к данным (notesApi, notes.json, types.ts); компоненты не делают запросы и не импортируют JSON; localStorage — только в notesApi.ts
+- src/features/ — чистые функции с тестами рядом (filter, formatDate, position, noteDraft, sidebar, reorder); лимиты полей — только из limits.ts; логику не класть в компоненты
+- src/test/ — setup.ts (jest-dom, очистка DOM и localStorage) и makeNote() для тестовых записок
 
 ## Соглашения
 
@@ -27,9 +27,20 @@
 - Стили — CSS Modules: <Имя>.module.css рядом с компонентом; глобальные стили только в src/index.css.
 - Без UI-библиотек и CSS-фреймворков.
 - Тексты интерфейса — на русском.
+- id, createdAt, updatedAt и position ставит только notesApi: в компонентах нет new Date() и crypto.randomUUID().
+
+## Сайдбар и формы
+
+- Режим сайдбара — одно значение SidebarMode из src/features/sidebar.ts (closed, view, create, edit; в view и edit — только noteId, не копия записки); переходы — только через sidebarTransition. Флаги isOpen/isEditing не заводить.
+- Черновик формы хранится отдельно от режима; после сохранения просмотр берёт записку из свежего списка.
+- Подтверждения (удаление, уход из формы с несохранёнными изменениями) — window.confirm, тексты из docs/spec.md.
+- При закрытии сайдбара фокус возвращается на элемент, который его открыл; если его нет (записку удалили) — на «Новая записка».
+- Ошибка у поля появляется после ухода с поля или после попытки сохранить, а не при каждом нажатии клавиши.
 
 ## Перетаскивание (docs/adr/0002)
 
 - Только @dnd-kit/react, версия зафиксирована в package.json; импорты — из '@dnd-kit/react' и '@dnd-kit/react/sortable'.
 - Пакеты @dnd-kit/core, @dnd-kit/sortable, @dnd-kit/utilities не использовать.
 - Примеры кода сверять с официальной документацией нового API (dndkit.com/react) и типами в node_modules/@dnd-kit/react.
+- Когда перестановка выключена, useSortable не вызывать вовсе, даже с disabled: без ручки dnd-kit делает «кнопкой» сам элемент (role, tabindex, aria-disabled) и потом эти атрибуты не снимает.
+- Жест в jsdom не проверяется: порядок считают чистые функции (features/reorder, features/position), их и тестировать; мышь, касание и клавиатуру — руками в браузере.
