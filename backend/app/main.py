@@ -1,11 +1,16 @@
+import logging
 from typing import Literal
 
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
+from app.repository import InvalidMoveError, NoteNotFoundError
 from app.routers import notes, tags
-from app.store import InvalidMoveError, NoteNotFoundError
+
+logger = logging.getLogger(__name__)
 
 
 class HealthStatus(BaseModel):
@@ -30,6 +35,18 @@ def invalid_move(_request: Request, exc: InvalidMoveError) -> JSONResponse:
     error = {"type": "value_error", "loc": ["body", exc.field], "msg": exc.message}
     return JSONResponse(
         {"detail": [error]}, status_code=status.HTTP_422_UNPROCESSABLE_CONTENT
+    )
+
+
+@app.exception_handler(OperationalError)
+@app.exception_handler(PoolTimeoutError)
+def database_unavailable(_request: Request, exc: Exception) -> JSONResponse:
+    # Подробности — только в лог сервера: строка подключения, хост и стектрейс
+    # в ответ не попадают.
+    logger.warning("Database unavailable: %s", exc)
+    return JSONResponse(
+        {"detail": "Database unavailable"},
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
     )
 
 
