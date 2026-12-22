@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
 import { makeNote } from '../../test/makeNote'
 import { NoteCard } from './NoteCard'
 
@@ -22,6 +23,23 @@ describe('NoteCard', () => {
       'срочно',
     ])
     expect(within(card).getByText('25 окт. 2026 г.')).toBeInTheDocument()
+  })
+
+  it('открывает записку кликом и клавишей Enter на заголовке', async () => {
+    const onOpen = vi.fn()
+    render(<NoteCard note={makeNote({ title: 'Созвон' })} onOpen={onOpen} />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Созвон' }))
+    screen.getByRole('button', { name: 'Созвон' }).focus()
+    await userEvent.keyboard('{Enter}')
+
+    expect(onOpen).toHaveBeenCalledTimes(2)
+  })
+
+  it('показывает переданную ручку перетаскивания', () => {
+    render(<NoteCard note={makeNote()} handle={<button type="button">Переместить</button>} />)
+
+    expect(screen.getByRole('button', { name: 'Переместить' })).toBeInTheDocument()
   })
 
   it('без тегов не показывает список тегов', () => {

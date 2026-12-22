@@ -10,3 +10,38 @@
 .item {
   min-width: 0;
 }
+
+.item[data-dragging] {
+  opacity: 0.85;
+}
+
+.handle {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 1.1rem;
+  line-height: 1;
+  color: #656d76;
+  cursor: grab;
+  touch-action: none;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.handle:hover {
+  background: #f3f4f6;
+  border-color: #d0d7de;
+}
+
+.handle:focus-visible {
+  outline: 2px solid #0969da;
+  outline-offset: 1px;
+}
+
+.item[data-dragging] .handle {
+  cursor: grabbing;
+}

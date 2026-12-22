@@ -4,3 +4,20 @@
   text-align: center;
   color: #656d76;
 }
+
+.toolbar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.hint {
+  margin: 0 0 12px;
+  font-size: 0.85rem;
+  color: #656d76;
+}
+
+.error {
+  margin: 0 0 12px;
+  color: #cf222e;
+}
