@@ -49,15 +49,18 @@ export function NoteBoard({
   return (
     <DragDropProvider onDragEnd={handleDragEnd}>
       <ul className={styles.grid} aria-label="Записки">
-        {notes.map((note, index) => (
-          <SortableNote
-            key={note.id}
-            note={note}
-            index={index}
-            canReorder={canReorder}
-            onOpen={onOpenNote ? () => onOpenNote(note.id) : undefined}
-          />
-        ))}
+        {notes.map((note, index) => {
+          const onOpen = onOpenNote ? () => onOpenNote(note.id) : undefined
+          // Выключенный useSortable всё равно превращает <li> в «кнопку» (role, tabindex,
+          // aria-disabled) и не снимает атрибуты потом, поэтому без перестановки — обычный <li>.
+          return canReorder ? (
+            <SortableNote key={note.id} note={note} index={index} onOpen={onOpen} />
+          ) : (
+            <li key={note.id} className={styles.item}>
+              <NoteCard note={note} onOpen={onOpen} />
+            </li>
+          )
+        })}
       </ul>
     </DragDropProvider>
   )
@@ -66,18 +69,13 @@ export function NoteBoard({
 interface SortableNoteProps {
   note: Note
   index: number
-  canReorder: boolean
   onOpen?: () => void
 }
 
-function SortableNote({ note, index, canReorder, onOpen }: SortableNoteProps) {
-  const { ref, handleRef, isDragging } = useSortable({
-    id: note.id,
-    index,
-    disabled: !canReorder,
-  })
+function SortableNote({ note, index, onOpen }: SortableNoteProps) {
+  const { ref, handleRef, isDragging } = useSortable({ id: note.id, index })
 
-  const handle = canReorder ? (
+  const handle = (
     <button
       ref={handleRef}
       type="button"
@@ -86,7 +84,7 @@ function SortableNote({ note, index, canReorder, onOpen }: SortableNoteProps) {
     >
       <span aria-hidden="true">⠿</span>
     </button>
-  ) : null
+  )
 
   return (
     <li ref={ref} className={styles.item} data-dragging={isDragging || undefined}>

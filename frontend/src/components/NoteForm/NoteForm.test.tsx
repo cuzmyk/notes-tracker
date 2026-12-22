@@ -58,6 +58,15 @@ describe('NoteForm', () => {
     expect(tagsInput()).toHaveValue('')
   })
 
+  it('после запятой оставляет в поле начатый тег без пробела впереди', async () => {
+    render(<Harness />)
+
+    await userEvent.type(tagsInput(), 'демо, ур')
+
+    expect(selectedTags()).toEqual(['демо'])
+    expect(tagsInput()).toHaveValue('ур')
+  })
+
   it('удаляет тег кнопкой', async () => {
     render(<Harness initial={{ title: 'Т', body: '', tags: ['работа', 'дом'] }} />)
 

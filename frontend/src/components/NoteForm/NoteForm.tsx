@@ -43,7 +43,9 @@ export function NoteForm({ draft, onChange, onSubmit, onCancel, submitError }: N
     setTagInput('')
   }
 
-  const handleTagInputChange = (value: string) => {
+  const handleTagInputChange = (raw: string) => {
+    // Пробелы в начале тега всё равно обрезаются — не показываем их в поле.
+    const value = raw.trimStart()
     if (!value.includes(',')) {
       setTagInput(value)
       return
@@ -51,7 +53,7 @@ export function NoteForm({ draft, onChange, onSubmit, onCancel, submitError }: N
     const parts = value.split(',')
     const rest = parts.pop() ?? ''
     onChange({ ...draft, tags: addTags(draft.tags, parts.join(',')) })
-    setTagInput(rest)
+    setTagInput(rest.trimStart())
   }
 
   const handleTagKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
