@@ -13,10 +13,13 @@ description: Добавляет или меняет эндпоинт API тре�
 4. Эндпоинт — в роутере ресурса backend/app/routers/<ресурс>.py; response_model
    и status_code явно, документированные ошибки — через responses.
    Хранилище — параметр типа NoteStoreDep (Depends), не импорт глобального объекта.
+   Новая операция с данными — метод NotesRepository (app/repository.py); нужна
+   новая таблица или столбец — сначала навык new-migration.
    «Не найдено» — исключение NoteNotFoundError из хранилища, в 404 его переводит
    обработчик в app/main.py; HTTPException в эндпоинте не нужен.
-5. Тесты в backend/tests/test_<ресурс>.py через фикстуру client: успешный случай
-   и каждый код ошибки из контракта; для 422 — проверка пути к полю (loc).
+5. Тесты в backend/tests/test_<ресурс>.py через фикстуру client (тестовая база,
+   начальные записки — фикстура notes): успешный случай и каждый код ошибки
+   из контракта; для 422 — проверка пути к полю (loc).
 6. Экспортируй схему API и перегенерируй типы фронта:
    из backend/ — uv run python scripts/export_openapi.py,
    из frontend/ — npm run gen:api.
