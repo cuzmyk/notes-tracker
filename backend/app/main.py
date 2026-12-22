@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.exc import OperationalError
@@ -45,6 +47,20 @@ def note_not_found(_request: Request, _exc: NoteNotFoundError) -> JSONResponse:
 def email_taken(_request: Request, _exc: EmailTakenError) -> JSONResponse:
     return JSONResponse(
         {"detail": "Email already registered"}, status_code=status.HTTP_409_CONFLICT
+    )
+
+
+@app.exception_handler(RequestValidationError)
+def invalid_request(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    # Формат FastAPI, но только loc, msg и type (docs/contract.md): input и ctx
+    # возвращали бы введённое — при регистрации это пароль.
+    errors = [
+        {"type": error["type"], "loc": error["loc"], "msg": error["msg"]}
+        for error in exc.errors()
+    ]
+    return JSONResponse(
+        {"detail": jsonable_encoder(errors)},
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
     )
 
 

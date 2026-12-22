@@ -37,8 +37,15 @@ def database_url() -> str:
 
 def make_engine(url: str) -> Engine:
     # connect_timeout — при недоступной базе запрос быстро получает 503, а не висит;
-    # pool_pre_ping — после перезапуска базы мёртвые соединения пула заменяются.
-    return create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 3})
+    # pool_pre_ping — после перезапуска базы мёртвые соединения пула заменяются;
+    # hide_parameters — текст ошибки идёт в лог, а параметры запроса бывают
+    # секретами (хэш пароля в INSERT пользователя).
+    return create_engine(
+        url,
+        pool_pre_ping=True,
+        hide_parameters=True,
+        connect_args={"connect_timeout": 3},
+    )
 
 
 @lru_cache

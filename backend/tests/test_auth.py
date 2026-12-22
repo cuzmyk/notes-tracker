@@ -120,6 +120,26 @@ class TestRegister:
         ]
         assert UsersRepository(db).get_by_email("alice@example.com") is None
 
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"email": "alice@example.com", "password": "short77"},
+            {"email": "alice@example.com", "password": "long-password-" * 10},
+            # Без email FastAPI по умолчанию вернул бы в input всё тело с паролем.
+            {"password": "valid-password-123"},
+            {"email": "not-an-email", "password": "valid-password-123"},
+        ],
+    )
+    def test_422_does_not_echo_password(
+        self, anon_client: TestClient, payload: dict[str, str]
+    ) -> None:
+        response = anon_client.post("/api/auth/register", json=payload)
+
+        assert response.status_code == 422
+        assert payload["password"] not in response.text
+        for error in response.json()["detail"]:
+            assert set(error) == {"type", "loc", "msg"}
+
 
 # ---------- POST /api/auth/login ----------
 
@@ -189,6 +209,12 @@ class TestLogin:
             json={"username": "alice@example.com", "password": PASSWORD},
         )
         assert response.status_code == 422
+
+    def test_422_does_not_echo_password(self, anon_client: TestClient) -> None:
+        response = anon_client.post("/api/auth/login", data={"password": PASSWORD})
+
+        assert response.status_code == 422
+        assert PASSWORD not in response.text
 
 
 # ---------- GET /api/me ----------

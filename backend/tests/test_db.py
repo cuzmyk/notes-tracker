@@ -6,7 +6,8 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Connection, event, func, select
+from sqlalchemy import Connection, Engine, event, func, select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import get_session_factory, make_engine
@@ -178,3 +179,16 @@ class TestDatabaseUnavailable:
         self, offline_client: TestClient
     ) -> None:
         assert offline_client.get("/api/health").status_code == 200
+
+
+def test_database_errors_do_not_carry_query_parameters(engine: Engine) -> None:
+    # Текст ошибки базы уходит в лог сервера (обработчик 503 в app/main.py).
+    # Сбой посреди INSERT пользователя иначе унёс бы туда хэш пароля.
+    secret = "$argon2id$v=19$m=65536,t=3,p=4$not-a-real-hash"
+    with engine.connect() as connection, pytest.raises(DBAPIError) as caught:
+        connection.execute(
+            text("SELECT 1 / (length(CAST(:secret AS text)) * 0)"), {"secret": secret}
+        )
+
+    assert "division by zero" in str(caught.value)
+    assert secret not in str(caught.value)
