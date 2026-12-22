@@ -1,4 +1,5 @@
-# В образ попадают только pyproject.toml, uv.lock, .python-version и app/.
+# В образ попадают только pyproject.toml, uv.lock, .python-version, alembic.ini,
+# migrations/ и app/.
 .env
 .env.*
 .venv
