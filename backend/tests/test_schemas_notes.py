@@ -105,7 +105,12 @@ class TestCamelCase:
                 "createdAt": "2026-01-01T00:00:00Z",
             }
         )
-        assert note.model_dump() == {"title": "Т", "body": "", "tags": []}
+        assert note.model_dump() == {
+            "title": "Т",
+            "body": "",
+            "tags": [],
+            "status": "todo",
+        }
 
     def test_note_reads_and_writes_camel_case(self) -> None:
         payload = {
@@ -113,6 +118,7 @@ class TestCamelCase:
             "title": "Созвон",
             "body": "",
             "tags": ["работа"],
+            "status": "in_progress",
             "position": 1024,
             "createdAt": "2026-10-01T09:00:00Z",
             "updatedAt": "2026-10-02T10:30:00Z",
@@ -130,6 +136,7 @@ class TestCamelCase:
                     "title": "Т",
                     "body": "",
                     "tags": [],
+                    "status": "todo",
                     "position": 1024,
                     "createdAt": "2026-10-01T09:00:00",
                     "updatedAt": "2026-10-01T09:00:00Z",

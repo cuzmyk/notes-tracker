@@ -11,6 +11,7 @@ export function makeNote(overrides: Partial<Note> = {}): Note {
     title: `Записка ${counter}`,
     body: '',
     tags: [],
+    status: 'todo',
     position: counter * 1024,
     createdAt: '2026-10-25T09:00:00Z',
     updatedAt: '2026-10-25T09:00:00Z',

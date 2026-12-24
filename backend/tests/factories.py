@@ -18,6 +18,7 @@ def make_note(**overrides: Any) -> Note:
         "title": "Записка",
         "body": "",
         "tags": [],
+        "status": "todo",
         "position": float(next(_positions)),
         "created_at": CREATED_AT,
         "updated_at": CREATED_AT,

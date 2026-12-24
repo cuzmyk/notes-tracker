@@ -9,7 +9,7 @@ export { ApiError } from './client'
 
 /** Записка — тип из схемы API (docs/openapi.json → npm run gen:api), руками не описывается. */
 export type Note = components['schemas']['Note']
-/** Новые соседи записки в полном списке; null — край доски. */
+/** Колонка и новые соседи записки в ней (полный список колонки); null — край колонки. */
 export type MoveTarget = components['schemas']['MoveRequest']
 
 type ValidationErrorItem = components['schemas']['ValidationError']
@@ -41,8 +41,10 @@ export async function listTags(): Promise<string[]> {
   return (await request('/tags')).json()
 }
 
-export async function createNote(draft: NoteDraft): Promise<Note> {
-  return (await request('/notes', { method: 'POST', json: draft, draft })).json()
+/** Новая записка встаёт первой в колонке status; без status — в «К работе» (решает сервер). */
+export async function createNote(draft: NoteDraft, status?: Note['status']): Promise<Note> {
+  const json = status ? { ...draft, status } : draft
+  return (await request('/notes', { method: 'POST', json, draft })).json()
 }
 
 export async function updateNote(id: string, draft: NoteDraft): Promise<Note> {

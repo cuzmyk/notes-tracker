@@ -7,6 +7,7 @@
       "работа",
       "срочно"
     ],
+    "status": "in_progress",
     "position": 1024,
     "createdAt": "2026-10-01T09:00:00Z",
     "updatedAt": "2026-10-01T09:00:00Z"
@@ -19,6 +20,7 @@
       "покупки",
       "дом"
     ],
+    "status": "todo",
     "position": 2048,
     "createdAt": "2026-10-05T10:00:00Z",
     "updatedAt": "2026-10-07T12:00:00Z"
@@ -30,6 +32,7 @@
     "tags": [
       "работа"
     ],
+    "status": "in_progress",
     "position": 3072,
     "createdAt": "2026-10-09T11:00:00Z",
     "updatedAt": "2026-10-12T13:00:00Z"
@@ -41,6 +44,7 @@
     "tags": [
       "дом"
     ],
+    "status": "done",
     "position": 4096,
     "createdAt": "2026-10-13T09:00:00Z",
     "updatedAt": "2026-10-17T11:00:00Z"
@@ -50,6 +54,7 @@
     "title": "Мысль без категории",
     "body": "Иногда лучшие идеи приходят в дороге.",
     "tags": [],
+    "status": "todo",
     "position": 5120,
     "createdAt": "2026-10-17T10:00:00Z",
     "updatedAt": "2026-10-17T10:00:00Z"
@@ -68,6 +73,7 @@
       "здоровье",
       "финансы"
     ],
+    "status": "todo",
     "position": 6144,
     "createdAt": "2026-10-21T11:00:00Z",
     "updatedAt": "2026-10-22T13:00:00Z"
@@ -80,6 +86,7 @@
       "идеи",
       "учёба"
     ],
+    "status": "in_progress",
     "position": 7168,
     "createdAt": "2026-10-25T09:00:00Z",
     "updatedAt": "2026-10-27T11:00:00Z"
@@ -92,6 +99,7 @@
       "здоровье",
       "срочно"
     ],
+    "status": "todo",
     "position": 8192,
     "createdAt": "2026-10-29T10:00:00Z",
     "updatedAt": "2026-11-01T12:00:00Z"
@@ -105,6 +113,7 @@
       "дом",
       "срочно"
     ],
+    "status": "done",
     "position": 9216,
     "createdAt": "2026-11-02T11:00:00Z",
     "updatedAt": "2026-11-02T11:00:00Z"
@@ -116,6 +125,7 @@
     "tags": [
       "учёба"
     ],
+    "status": "done",
     "position": 10240,
     "createdAt": "2026-11-06T09:00:00Z",
     "updatedAt": "2026-11-11T11:00:00Z"
@@ -127,6 +137,7 @@
     "tags": [
       "работа"
     ],
+    "status": "review",
     "position": 11264,
     "createdAt": "2026-11-10T10:00:00Z",
     "updatedAt": "2026-11-11T12:00:00Z"
@@ -138,6 +149,7 @@
     "tags": [
       "здоровье"
     ],
+    "status": "done",
     "position": 12288,
     "createdAt": "2026-11-14T11:00:00Z",
     "updatedAt": "2026-11-16T13:00:00Z"
@@ -149,6 +161,7 @@
     "tags": [
       "финансы"
     ],
+    "status": "todo",
     "position": 13312,
     "createdAt": "2026-11-18T09:00:00Z",
     "updatedAt": "2026-11-18T09:00:00Z"
@@ -161,6 +174,7 @@
       "покупки",
       "идеи"
     ],
+    "status": "todo",
     "position": 14336,
     "createdAt": "2026-11-22T10:00:00Z",
     "updatedAt": "2026-11-26T12:00:00Z"
@@ -173,6 +187,7 @@
       "учёба",
       "идеи"
     ],
+    "status": "in_progress",
     "position": 15360,
     "createdAt": "2026-11-26T11:00:00Z",
     "updatedAt": "2026-12-01T13:00:00Z"
@@ -185,6 +200,7 @@
       "дом",
       "покупки"
     ],
+    "status": "todo",
     "position": 16384,
     "createdAt": "2026-11-30T09:00:00Z",
     "updatedAt": "2026-12-01T11:00:00Z"
@@ -197,6 +213,7 @@
       "работа",
       "срочно"
     ],
+    "status": "in_progress",
     "position": 17408,
     "createdAt": "2026-12-04T10:00:00Z",
     "updatedAt": "2026-12-04T10:00:00Z"
@@ -209,6 +226,7 @@
       "финансы",
       "покупки"
     ],
+    "status": "review",
     "position": 18432,
     "createdAt": "2026-12-08T11:00:00Z",
     "updatedAt": "2026-12-11T13:00:00Z"
@@ -221,6 +239,7 @@
       "идеи",
       "работа"
     ],
+    "status": "review",
     "position": 19456,
     "createdAt": "2026-12-12T09:00:00Z",
     "updatedAt": "2026-12-16T11:00:00Z"
@@ -232,6 +251,7 @@
     "tags": [
       "здоровье"
     ],
+    "status": "todo",
     "position": 20480,
     "createdAt": "2026-12-16T10:00:00Z",
     "updatedAt": "2026-12-21T12:00:00Z"

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models import UserRow
 from app.repository import NotesRepository
-from app.schemas.notes import Note
+from app.schemas.notes import NOTE_STATUSES, Note
 from app.schemas.users import User
 from app.security import verify_password
 from app.seed import DEMO_EMAIL, SEED_PATH, seed
@@ -36,6 +36,11 @@ def test_each_note_passes_schema_unchanged(raw: dict[str, Any]) -> None:
 def test_positions_are_1024_steps_without_repeats() -> None:
     positions = sorted(note["position"] for note in RAW)
     assert positions == [(index + 1) * 1024 for index in range(20)]
+
+
+def test_fills_every_column() -> None:
+    # Свежая база показывает канбан, а не одну колонку (docs/adr/0005).
+    assert {note["status"] for note in RAW} == set(NOTE_STATUSES)
 
 
 def test_has_6_to_8_distinct_tags() -> None:

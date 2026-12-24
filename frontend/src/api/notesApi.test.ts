@@ -41,8 +41,19 @@ describe('notesApi: запросы', () => {
 
     expect(api.requests).toEqual([{ method: 'POST', path: '/api/notes', body: draft }])
     expect(api.fetch.mock.calls[0][1]?.headers).toEqual({ 'Content-Type': 'application/json' })
-    expect(note).toMatchObject({ ...draft, position: 1024 })
+    expect(note).toMatchObject({ ...draft, status: 'todo', position: 1024 })
     expect(note.id).toEqual(expect.any(String))
+  })
+
+  it('createNote со статусом — статус в теле запроса', async () => {
+    const api = installFakeApi()
+
+    const note = await createNote(draft, 'review')
+
+    expect(api.requests).toEqual([
+      { method: 'POST', path: '/api/notes', body: { ...draft, status: 'review' } },
+    ])
+    expect(note.status).toBe('review')
   })
 
   it('updateNote — PATCH /api/notes/{id}', async () => {
@@ -83,6 +94,16 @@ describe('notesApi: запросы', () => {
       },
     ])
     expect(moved.position).toBe(3072)
+  })
+
+  it('moveNote со статусом — перенос в другую колонку', async () => {
+    const note = makeNote({ status: 'todo' })
+    const api = installFakeApi([note])
+
+    const moved = await moveNote(note.id, { status: 'done', prevId: null, nextId: null })
+
+    expect(api.requests[0].body).toEqual({ status: 'done', prevId: null, nextId: null })
+    expect(moved.status).toBe('done')
   })
 })
 

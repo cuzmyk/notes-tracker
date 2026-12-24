@@ -11,7 +11,12 @@ export interface AppHeaderProps {
 export function AppHeader({ title, userEmail, onLogout }: AppHeaderProps) {
   return (
     <header className={styles.header}>
-      <h1 className={styles.title}>{title}</h1>
+      <div className={styles.brand}>
+        <span className={styles.logo} aria-hidden="true">
+          {title.charAt(0)}
+        </span>
+        <h1 className={styles.title}>{title}</h1>
+      </div>
       {onLogout && (
         <div className={styles.account}>
           {userEmail && <span className={styles.email}>{userEmail}</span>}

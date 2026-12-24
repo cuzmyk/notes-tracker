@@ -2,7 +2,8 @@
 
 Каждый метод принимает owner_id первым обязательным аргументом, и каждый запрос
 к notes фильтрует по нему: чужая записка для репозитория не существует, и в API
-это 404, как у несуществующей. Позиции считаются среди записок владельца.
+это 404, как у несуществующей. Позиции считаются среди записок владельца в одной
+колонке — с тем же статусом (docs/adr/0005).
 
 Репозиторий работает в сессии запроса и сам не делает commit: commit или rollback
 делает зависимость get_session (app/db.py), поэтому запрос сохраняется целиком
@@ -19,7 +20,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models import NoteRow, NoteTagRow, TagRow
 from app.positions import POSITION_STEP, position_between, renumbered_positions
-from app.schemas.notes import Note, NoteCreate, NoteUpdate
+from app.schemas.notes import Note, NoteCreate, NoteStatus, NoteUpdate
 
 # Первый ключ advisory-блокировки порядка карточек (b"note"); второй — хэш id
 # владельца. Создание, перемещение и засев у одного пользователя идут по одному,
@@ -84,9 +85,12 @@ class NotesRepository:
         return sorted(names)
 
     def create(self, owner_id: UUID, data: NoteCreate) -> Note:
+        """Новая записка встаёт первой в своей колонке."""
         self.lock_positions(owner_id)
         first = self._session.scalar(
-            select(func.min(NoteRow.position)).where(NoteRow.owner_id == owner_id)
+            select(func.min(NoteRow.position)).where(
+                NoteRow.owner_id == owner_id, NoteRow.status == data.status
+            )
         )
         position = position_between(None, first)
         now = self._clock()
@@ -95,6 +99,7 @@ class NotesRepository:
             owner_id=owner_id,
             title=data.title,
             body=data.body,
+            status=data.status,
             position=POSITION_STEP if position is None else position,
             created_at=now,
             updated_at=now,
@@ -143,32 +148,41 @@ class NotesRepository:
             raise NoteNotFoundError
 
     def move(
-        self, owner_id: UUID, note_id: str, prev_id: UUID | None, next_id: UUID | None
+        self,
+        owner_id: UUID,
+        note_id: str,
+        prev_id: UUID | None,
+        next_id: UUID | None,
+        status: NoteStatus | None = None,
     ) -> Note:
-        """Ставит записку между соседями; updatedAt не меняется (docs/contract.md).
+        """Ставит записку в колонку status между соседями из неё.
 
-        Соседи — только из записок владельца: чужой id — 404, как неизвестный.
+        Без status колонка прежняя. updatedAt не меняется (docs/contract.md,
+        docs/adr/0005). Соседи — только из записок владельца: чужой id — 404,
+        как неизвестный; сосед из другой колонки — 422.
         """
         self.lock_positions(owner_id)
         moving = self._get(owner_id, note_id)
+        target = status or moving.status
         if moving.id in (prev_id, next_id):
             field = "prevId" if prev_id == moving.id else "nextId"
             raise InvalidMoveError(field, "A note cannot be its own neighbour")
         prev = self._neighbour(owner_id, prev_id)
         next_ = self._neighbour(owner_id, next_id)
-        self._check_neighbours(owner_id, prev, next_)
+        self._check_neighbours(owner_id, moving, target, prev, next_)
 
+        moving.status = target
         position = position_between(
             prev.position if prev else None, next_.position if next_ else None
         )
         if position is not None:
             moving.position = position
         else:
-            # Зазор исчерпан: перенумеровать записки владельца в новом порядке.
+            # Зазор исчерпан: перенумеровать колонку владельца в новом порядке.
             others = list(
                 self._session.scalars(
                     _owned(owner_id)
-                    .where(NoteRow.id != moving.id)
+                    .where(NoteRow.status == target, NoteRow.id != moving.id)
                     .order_by(*_BOARD_ORDER)
                 )
             )
@@ -189,6 +203,7 @@ class NotesRepository:
                 owner_id=owner_id,
                 title=note.title,
                 body=note.body,
+                status=note.status,
                 position=note.position,
                 created_at=note.created_at,
                 updated_at=note.updated_at,
@@ -237,23 +252,40 @@ class NotesRepository:
         return {row.name: row for row in rows}
 
     def _check_neighbours(
-        self, owner_id: UUID, prev: NoteRow | None, next_: NoteRow | None
+        self,
+        owner_id: UUID,
+        moving: NoteRow,
+        target: str,
+        prev: NoteRow | None,
+        next_: NoteRow | None,
     ) -> None:
-        if prev is None and next_ is None and self._count(owner_id) > 1:
-            # Оба края сразу — это пустая доска; при других записках место не задано.
+        for field, neighbour in (("prevId", prev), ("nextId", next_)):
+            if neighbour is not None and neighbour.status != target:
+                raise InvalidMoveError(field, "Neighbour must be in the target column")
+        if (
+            prev is None
+            and next_ is None
+            and self._count_others(owner_id, target, moving.id) > 0
+        ):
+            # Оба края сразу — это пустая колонка; при других записках место не задано.
             raise InvalidMoveError(
-                "nextId", "At least one neighbour is required on a non-empty board"
+                "nextId", "At least one neighbour is required in a non-empty column"
             )
         if prev is not None and next_ is not None and prev.position >= next_.position:
             raise InvalidMoveError(
-                "nextId", "nextId must come after prevId on the board"
+                "nextId", "nextId must come after prevId in the column"
             )
 
-    def _count(self, owner_id: UUID) -> int:
+    def _count_others(self, owner_id: UUID, status: str, note_id: UUID) -> int:
+        """Сколько других записок владельца в колонке status."""
         query = (
             select(func.count())
             .select_from(NoteRow)
-            .where(NoteRow.owner_id == owner_id)
+            .where(
+                NoteRow.owner_id == owner_id,
+                NoteRow.status == status,
+                NoteRow.id != note_id,
+            )
         )
         return self._session.scalar(query) or 0
 
@@ -305,6 +337,7 @@ def _to_note(row: NoteRow) -> Note:
         title=row.title,
         body=row.body,
         tags=[link.tag.name for link in row.tag_links],
+        status=row.status,
         position=row.position,
         created_at=row.created_at.astimezone(UTC),
         updated_at=row.updated_at.astimezone(UTC),

@@ -14,6 +14,7 @@ function note(id: string, position: number, title: string, overrides: Partial<No
     title,
     body: `Текст записки «${title}»`,
     tags: [],
+    status: 'todo',
     position,
     createdAt: '2026-10-01T12:00:00Z',
     updatedAt: '2026-10-25T12:00:00Z',
@@ -30,7 +31,7 @@ const seed = [
 const sidebar = () => screen.queryByRole('complementary')
 const cardTitles = () =>
   within(screen.getByRole('list', { name: 'Записки' }))
-    .getAllByRole('heading', { level: 2 })
+    .getAllByRole('heading', { level: 3 })
     .map((heading) => heading.textContent)
 const field = (name: string) => screen.getByRole('textbox', { name })
 

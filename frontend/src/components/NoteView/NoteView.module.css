@@ -22,8 +22,8 @@
 .tag {
   padding: 2px 8px;
   font-size: 0.85rem;
-  color: #0550ae;
-  background: #ddf4ff;
+  color: var(--tag-fg);
+  background: var(--tag-bg);
   border-radius: 999px;
 }
 
@@ -33,7 +33,7 @@
   gap: 4px 24px;
   margin: 0;
   font-size: 0.85rem;
-  color: #656d76;
+  color: var(--text-muted);
 }
 
 .dates div {
@@ -53,4 +53,26 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.select {
+  padding: 5px 10px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }

@@ -1,14 +1,16 @@
+import { DEFAULT_STATUS, type NoteStatus } from './statuses'
+
 // Режим сайдбара — одно поле. id есть только у просмотра и правки:
-// правка без записки не скомпилируется.
+// правка без записки не скомпилируется. У создания — колонка новой записки.
 export type SidebarMode =
   | { kind: 'closed' }
   | { kind: 'view'; noteId: string }
-  | { kind: 'create' }
+  | { kind: 'create'; status: NoteStatus }
   | { kind: 'edit'; noteId: string }
 
 export type SidebarAction =
   | { type: 'open'; noteId: string } // клик или Enter по карточке
-  | { type: 'create' } // «Новая записка»
+  | { type: 'create'; status?: NoteStatus } // «Новая записка» (без status) или «+ Добавить» в колонке
   | { type: 'edit' } // «Редактировать»
   | { type: 'saved'; noteId: string } // «Сохранить» прошло успешно
   | { type: 'cancel' } // «Отмена»
@@ -23,7 +25,7 @@ export function sidebarTransition(mode: SidebarMode, action: SidebarAction): Sid
     case 'open':
       return { kind: 'view', noteId: action.noteId }
     case 'create':
-      return { kind: 'create' }
+      return { kind: 'create', status: action.status ?? DEFAULT_STATUS }
     case 'edit':
       return mode.kind === 'view' ? { kind: 'edit', noteId: mode.noteId } : mode
     case 'saved':
@@ -39,7 +41,9 @@ export function sidebarTransition(mode: SidebarMode, action: SidebarAction): Sid
   }
 }
 
-export function isFormMode(mode: SidebarMode): mode is { kind: 'create' } | { kind: 'edit'; noteId: string } {
+export function isFormMode(
+  mode: SidebarMode,
+): mode is { kind: 'create'; status: NoteStatus } | { kind: 'edit'; noteId: string } {
   return mode.kind === 'create' || mode.kind === 'edit'
 }
 

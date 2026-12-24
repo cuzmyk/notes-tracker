@@ -16,7 +16,7 @@ const notes = [
 
 const visibleTitles = () =>
   within(screen.getByRole('list', { name: 'Записки' }))
-    .getAllByRole('heading', { level: 2 })
+    .getAllByRole('heading', { level: 3 })
     .map((heading) => heading.textContent)
 const tagButton = (name: string) =>
   within(screen.getByRole('group', { name: 'Фильтр по тегам' })).getByRole('button', { name })

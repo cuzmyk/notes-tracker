@@ -1,4 +1,5 @@
-"""Таблицы базы — docs/adr/0003 (теги) и урок 14 (пользователи и владелец записки).
+"""Таблицы базы — docs/adr/0003 (теги), урок 14 (пользователи и владелец записки)
+и docs/adr/0005 (статус записки).
 
 Меняются только вместе с миграцией.
 """
@@ -18,8 +19,16 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
-from app.schemas.notes import TAG_MAX_LENGTH, TITLE_MAX_LENGTH
+from app.schemas.notes import (
+    NOTE_STATUSES,
+    STATUS_MAX_LENGTH,
+    TAG_MAX_LENGTH,
+    TITLE_MAX_LENGTH,
+)
 from app.schemas.users import EMAIL_MAX_LENGTH
+
+# Значения — константы кода, не ввод пользователя: строка собирается один раз.
+_KNOWN_STATUSES = ", ".join(f"'{status}'" for status in NOTE_STATUSES)
 
 
 class UserRow(Base):
@@ -38,6 +47,10 @@ class UserRow(Base):
 
 class NoteRow(Base):
     __tablename__ = "notes"
+    # Список статусов — NoteStatus (docs/adr/0005); миграция повторяет его вручную.
+    __table_args__ = (
+        CheckConstraint(f"status IN ({_KNOWN_STATUSES})", name="status_known"),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     # Владелец. Каждый запрос к запискам фильтруется по нему (app/repository.py).
@@ -47,6 +60,10 @@ class NoteRow(Base):
     # varchar(n) в PostgreSQL считает символы, а не байты — как контракт.
     title: Mapped[str] = mapped_column(String(TITLE_MAX_LENGTH))
     body: Mapped[str] = mapped_column(Text)
+    # Колонка доски. Позиции сравниваются только среди записок одного статуса.
+    status: Mapped[str] = mapped_column(
+        String(STATUS_MAX_LENGTH), server_default="todo"
+    )
     position: Mapped[float] = mapped_column(Double, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

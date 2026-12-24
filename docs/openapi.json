@@ -709,6 +709,23 @@
       },
       "MoveRequest": {
         "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "todo",
+                  "in_progress",
+                  "review",
+                  "done"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
           "prevId": {
             "anyOf": [
               {
@@ -740,7 +757,7 @@
           "nextId"
         ],
         "title": "MoveRequest",
-        "description": "Новые соседи записки в полном списке; null — край доски."
+        "description": "Колонка и новые соседи записки в ней; null — край колонки.\n\nБез status (или с null) записка остаётся в своей колонке."
       },
       "Note": {
         "properties": {
@@ -769,6 +786,16 @@
             "type": "array",
             "title": "Tags"
           },
+          "status": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "in_progress",
+              "review",
+              "done"
+            ],
+            "title": "Status"
+          },
           "position": {
             "type": "number",
             "title": "Position"
@@ -790,6 +817,7 @@
           "title",
           "body",
           "tags",
+          "status",
           "position",
           "createdAt",
           "updatedAt"
@@ -819,6 +847,17 @@
             },
             "type": "array",
             "title": "Tags"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "in_progress",
+              "review",
+              "done"
+            ],
+            "title": "Status",
+            "default": "todo"
           }
         },
         "type": "object",
@@ -874,7 +913,7 @@
         },
         "type": "object",
         "title": "NoteUpdate",
-        "description": "Частичная правка: можно не присылать поле, но нельзя прислать null."
+        "description": "Частичная правка: можно не присылать поле, но нельзя прислать null.\n\nСтатуса здесь нет: его меняет только перемещение (docs/adr/0005)."
       },
       "Token": {
         "properties": {

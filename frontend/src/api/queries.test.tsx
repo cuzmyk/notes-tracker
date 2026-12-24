@@ -58,6 +58,49 @@ describe('useMoveNote', () => {
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(cachedTitles()).toEqual(['A', 'B'])
   })
+
+  describe('смена статуса при активном фильтре', () => {
+    const tagged = makeNote({ title: 'T', tags: ['дом'], status: 'todo' })
+    const filtered = queryKeys.noteList(['дом'])
+    const toDone = {
+      id: tagged.id,
+      target: { status: 'done' as const, prevId: null, nextId: null },
+      reordered: [{ ...tagged, status: 'done' as const }],
+    }
+
+    function setupFiltered() {
+      const context = setup([tagged])
+      context.queryClient.setQueryData(filtered, [tagged])
+      const statusIn = (key: readonly unknown[]) =>
+        context.queryClient.getQueryData<Note[]>(key)?.[0].status
+      return { ...context, statusIn }
+    }
+
+    it('новый статус сразу виден и в отфильтрованном списке', async () => {
+      const { api, wrapper, statusIn } = setupFiltered()
+      const gate = api.hold('POST', `/api/notes/${tagged.id}/move`)
+      const { result } = renderHook(() => useMoveNote(), { wrapper })
+
+      act(() => result.current.mutate(toDone))
+
+      await waitFor(() => expect(statusIn(filtered)).toBe('done'))
+      expect(statusIn(queryKeys.noteList())).toBe('done')
+      gate.release()
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    })
+
+    it('при ошибке сервера оба списка возвращаются к прежнему статусу', async () => {
+      const { api, wrapper, statusIn } = setupFiltered()
+      api.respondOnce('POST', `/api/notes/${tagged.id}/move`, () => new Response(null, { status: 500 }))
+      const { result } = renderHook(() => useMoveNote(), { wrapper })
+
+      act(() => result.current.mutate(toDone))
+
+      await waitFor(() => expect(result.current.isError).toBe(true))
+      expect(statusIn(filtered)).toBe('todo')
+      expect(statusIn(queryKeys.noteList())).toBe('todo')
+    })
+  })
 })
 
 describe('мутации', () => {
@@ -66,7 +109,9 @@ describe('мутации', () => {
     queryClient.setQueryData(queryKeys.tags, [])
     const { result } = renderHook(() => useCreateNote(), { wrapper })
 
-    await act(() => result.current.mutateAsync({ title: 'Новая', body: '', tags: ['дом'] }))
+    await act(() =>
+      result.current.mutateAsync({ draft: { title: 'Новая', body: '', tags: ['дом'] } }),
+    )
 
     expect(queryClient.getQueryState(queryKeys.noteList())?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(queryKeys.tags)?.isInvalidated).toBe(true)

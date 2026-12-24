@@ -106,7 +106,11 @@ function useRefreshNotes() {
 
 export function useCreateNote() {
   const refresh = useRefreshNotes()
-  return useMutation({ mutationFn: (draft: NoteDraft) => createNote(draft), onSettled: refresh })
+  return useMutation({
+    mutationFn: ({ draft, status }: { draft: NoteDraft; status?: Note['status'] }) =>
+      createNote(draft, status),
+    onSettled: refresh,
+  })
 }
 
 export function useUpdateNote() {
@@ -124,25 +128,37 @@ export function useDeleteNote() {
 
 interface MoveVariables {
   id: string
+  /** Колонка и соседи в ней (features/columns: placeNote). */
   target: MoveTarget
   /** Полный список в новом порядке — показывается сразу, до ответа сервера. */
   reordered: Note[]
 }
 
+/**
+ * Перестановка и смена статуса. До ответа сервера полный список показывает
+ * новый порядок, а отфильтрованные — новый статус записки; при ошибке все
+ * списки возвращаются к прежним.
+ */
 export function useMoveNote() {
   const queryClient = useQueryClient()
   const refresh = useRefreshNotes()
   const fullList = queryKeys.noteList()
   return useMutation({
     mutationFn: ({ id, target }: MoveVariables) => moveNote(id, target),
-    onMutate: async ({ reordered }) => {
+    onMutate: async ({ id, target, reordered }) => {
       await queryClient.cancelQueries({ queryKey: queryKeys.notes })
-      const previous = queryClient.getQueryData<Note[]>(fullList)
+      const previous = queryClient.getQueriesData<Note[]>({ queryKey: queryKeys.notes })
+      const status = target.status
+      if (status) {
+        queryClient.setQueriesData<Note[]>({ queryKey: queryKeys.notes }, (list) =>
+          list?.map((note) => (note.id === id ? { ...note, status } : note)),
+        )
+      }
       queryClient.setQueryData(fullList, reordered)
       return { previous }
     },
     onError: (_error, _variables, context) => {
-      if (context?.previous) queryClient.setQueryData(fullList, context.previous)
+      for (const [key, list] of context?.previous ?? []) queryClient.setQueryData(key, list)
     },
     onSettled: refresh,
   })

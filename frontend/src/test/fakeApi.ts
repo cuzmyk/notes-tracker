@@ -42,6 +42,12 @@ export interface FakeApi {
 const STEP = 1024
 const NOW = '2026-12-22T12:00:00Z'
 
+interface MoveBody {
+  prevId: string | null
+  nextId: string | null
+  status?: Note['status'] | null
+}
+
 /** Создаёт поддельный API и подставляет его вместо глобального fetch. */
 export function installFakeApi(initial: Note[] = [], options: FakeApiOptions = {}): FakeApi {
   const withAuth = options.users !== undefined
@@ -101,10 +107,13 @@ export function installFakeApi(initial: Note[] = [], options: FakeApiOptions = {
     if (method === 'POST' && path === '/api/notes') {
       const draft = checked(body as NoteDraft)
       if (draft instanceof Response) return draft
-      const first = sorted()[0]
+      // Новая записка встаёт первой в своей колонке (docs/contract.md).
+      const status = (body as { status?: Note['status'] }).status ?? 'todo'
+      const first = sorted().find((other) => other.status === status)
       const note: Note = {
         id: crypto.randomUUID(),
         ...draft,
+        status,
         position: first ? first.position - STEP : STEP,
         createdAt: NOW,
         updatedAt: NOW,
@@ -129,10 +138,15 @@ export function installFakeApi(initial: Note[] = [], options: FakeApiOptions = {
       return new Response(null, { status: 204 })
     }
     if (method === 'POST' && action === 'move') {
-      const { prevId, nextId } = body as { prevId: string | null; nextId: string | null }
+      const { prevId, nextId, status } = body as MoveBody
       const prev = prevId === null ? null : find(prevId)
       const next = nextId === null ? null : find(nextId)
       if (prev === undefined || next === undefined) return json(404, { detail: 'Note not found' })
+      // Соседи — из целевой колонки (docs/adr/0005).
+      const target = status ?? note.status
+      if (prev && prev.status !== target) return validationErrorAt('prevId')
+      if (next && next.status !== target) return validationErrorAt('nextId')
+      note.status = target
       note.position =
         prev && next ? (prev.position + next.position) / 2 : prev ? prev.position + STEP : next ? next.position - STEP : STEP
       return json(200, note)
