@@ -235,21 +235,27 @@ export function BoardPage() {
   return (
     <section aria-label="Доска записок">
       <div className={styles.toolbar}>
+        <div className={styles.filters}>
+          <TagFilter
+            tags={tags}
+            selectedTags={activeTags}
+            onToggle={toggleTag}
+            onReset={resetFilter}
+          />
+        </div>
         <button
           ref={newNoteButtonRef}
           type="button"
-          className="btn btn-primary"
+          className={`btn btn-primary ${styles.newNote}`}
           onClick={() => request({ type: 'create' })}
         >
           Новая записка
+          {/* Плюс — только для глаз: имя кнопки остаётся «Новая записка» (docs/spec.md). */}
+          <span className={styles.plus} aria-hidden="true">
+            +
+          </span>
         </button>
       </div>
-      <TagFilter
-        tags={tags}
-        selectedTags={activeTags}
-        onToggle={toggleTag}
-        onReset={resetFilter}
-      />
       {hasActiveFilter && visibleNotes.length > 0 && (
         <p className={styles.hint}>Сбросьте фильтр, чтобы менять порядок</p>
       )}

@@ -5,9 +5,9 @@ import { EmptyState } from './EmptyState'
 
 describe('EmptyState', () => {
   it('показывает сообщение без кнопки, если действия нет', () => {
-    render(<EmptyState message="Записок пока нет" />)
+    render(<EmptyState message="По выбранным тегам ничего нет" />)
 
-    expect(screen.getByText('Записок пока нет')).toBeInTheDocument()
+    expect(screen.getByText('По выбранным тегам ничего нет')).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 

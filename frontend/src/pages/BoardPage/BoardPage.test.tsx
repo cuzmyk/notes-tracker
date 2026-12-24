@@ -96,11 +96,12 @@ describe('BoardPage', () => {
     expect(screen.queryByRole('button', { name: 'Сбросить' })).not.toBeInTheDocument()
   })
 
-  it('без записок показывает «Записок пока нет»', async () => {
+  it('без записок — четыре колонки с «Пусто», без отдельной надписи', async () => {
     installFakeApi([])
 
     renderWithQueryClient(<BoardPage />)
 
-    expect(await screen.findByText('Записок пока нет')).toBeInTheDocument()
+    expect(await screen.findAllByText('Пусто')).toHaveLength(4)
+    expect(screen.queryByText('Записок пока нет')).not.toBeInTheDocument()
   })
 })

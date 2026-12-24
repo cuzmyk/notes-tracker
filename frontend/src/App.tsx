@@ -15,7 +15,7 @@ function App() {
   return (
     <main>
       <AppHeader
-        title="Трекер записок"
+        title="NOTES TRACKER"
         userEmail={token ? me.data?.email : undefined}
         onLogout={token ? () => endSession() : undefined}
       />

@@ -67,10 +67,10 @@ describe('NoteBoard', () => {
     expect(await buttonNames()).toEqual(['Первая', 'Переместить «Первая»', 'Вторая', 'Переместить «Вторая»'])
   })
 
-  it('без записок и без фильтра — «Записок пока нет» над пустыми колонками', () => {
+  it('без записок и без фильтра — пустые колонки, отдельной надписи над ними нет', () => {
     render(<NoteBoard notes={[]} hasActiveFilter={false} onResetFilter={vi.fn()} />)
 
-    expect(screen.getByText('Записок пока нет')).toBeInTheDocument()
+    expect(screen.queryByText('Записок пока нет')).not.toBeInTheDocument()
     expect(screen.getAllByRole('region')).toHaveLength(4)
     expect(screen.getAllByText('Пусто')).toHaveLength(4)
   })
