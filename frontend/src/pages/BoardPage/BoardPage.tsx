@@ -135,7 +135,7 @@ export function BoardPage() {
       const saved =
         mode.kind === 'edit'
           ? await updateMutation.mutateAsync({ id: mode.noteId, draft: finalDraft })
-          : await createMutation.mutateAsync(finalDraft)
+          : await createMutation.mutateAsync({ draft: finalDraft })
       go({ type: 'saved', noteId: saved.id })
     } catch (error) {
       if (error instanceof NoteValidationError) {
