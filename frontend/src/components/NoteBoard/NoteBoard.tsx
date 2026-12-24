@@ -95,25 +95,23 @@ export function NoteBoard({
     onMoveNote?.(active.id, target, reordered)
   }
 
+  // Пустая доска — те же колонки с «Пусто»: отдельной надписи над ними нет (docs/spec.md).
   return (
-    <>
-      {notes.length === 0 && <p className={styles.notice}>Записок пока нет</p>}
-      <DragDropProvider onDragOver={handleDragOver} onDragEnd={handleDragEnd}>
-        <ul className={styles.board} aria-label="Записки">
-          {STATUSES.map(({ value, label }) => (
-            <Column
-              key={value}
-              status={value}
-              label={label}
-              notes={columns[value]}
-              canReorder={canReorder}
-              onOpenNote={onOpenNote}
-              onAddNote={onAddNote}
-            />
-          ))}
-        </ul>
-      </DragDropProvider>
-    </>
+    <DragDropProvider onDragOver={handleDragOver} onDragEnd={handleDragEnd}>
+      <ul className={styles.board} aria-label="Записки">
+        {STATUSES.map(({ value, label }) => (
+          <Column
+            key={value}
+            status={value}
+            label={label}
+            notes={columns[value]}
+            canReorder={canReorder}
+            onOpenNote={onOpenNote}
+            onAddNote={onAddNote}
+          />
+        ))}
+      </ul>
+    </DragDropProvider>
   )
 }
 

@@ -21,11 +21,6 @@
   }
 }
 
-.notice {
-  margin: 0 0 12px;
-  color: var(--text-muted);
-}
-
 .column {
   min-width: 0;
 }
