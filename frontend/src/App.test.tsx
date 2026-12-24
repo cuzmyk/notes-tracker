@@ -74,6 +74,14 @@ describe('App', () => {
     expect(fake.requests.map((request) => request.path)).toEqual([])
   })
 
+  it('шапка называется NOTES TRACKER уже на странице входа', async () => {
+    installFakeApi([], { users: [ALICE] })
+
+    renderApp('/login')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'NOTES TRACKER' })).toBeInTheDocument()
+  })
+
   it('неизвестный адрес без токена тоже ведёт на вход', async () => {
     installFakeApi([], { users: [ALICE] })
 
