@@ -7,9 +7,9 @@
   display: flex;
   flex-direction: column;
   width: min(440px, 100%);
-  background: #fff;
-  border-left: 1px solid #d0d7de;
-  box-shadow: -4px 0 16px rgb(0 0 0 / 8%);
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  box-shadow: -4px 0 16px rgb(30 27 58 / 10%);
 }
 
 .header {
@@ -17,7 +17,7 @@
   align-items: flex-start;
   gap: 8px;
   padding: 16px;
-  border-bottom: 1px solid #d0d7de;
+  border-bottom: 1px solid var(--border);
 }
 
 .heading {
@@ -39,7 +39,7 @@
   height: 32px;
   font-size: 1.4rem;
   line-height: 1;
-  color: #656d76;
+  color: var(--text-muted);
   cursor: pointer;
   background: none;
   border: none;
@@ -47,11 +47,11 @@
 }
 
 .close:hover {
-  background: #f3f4f6;
+  background: var(--accent-soft);
 }
 
 .close:focus-visible {
-  outline: 2px solid #0969da;
+  outline: 2px solid var(--accent);
 }
 
 .content {

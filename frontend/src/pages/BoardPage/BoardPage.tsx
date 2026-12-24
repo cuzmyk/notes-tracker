@@ -11,8 +11,10 @@ import {
 import { NoteBoard } from '../../components/NoteBoard'
 import { NoteForm } from '../../components/NoteForm'
 import { NoteView } from '../../components/NoteView'
+import { ProgressPanel } from '../../components/ProgressPanel'
 import { Sidebar } from '../../components/Sidebar'
 import { TagFilter } from '../../components/TagFilter'
+import { placeNote } from '../../features/columns'
 import {
   draftFromNote,
   emptyDraft,
@@ -20,6 +22,7 @@ import {
   type NoteDraft,
   type NoteDraftErrors,
 } from '../../features/noteDraft'
+import { tagProgress } from '../../features/progress'
 import {
   closedSidebar,
   isFormMode,
@@ -28,6 +31,7 @@ import {
   type SidebarMode,
   sidebarTransition,
 } from '../../features/sidebar'
+import { type NoteStatus, statusLabel } from '../../features/statuses'
 import styles from './BoardPage.module.css'
 
 const UNSAVED_QUESTION = 'Есть несохранённые изменения. Выйти без сохранения?'
@@ -135,7 +139,10 @@ export function BoardPage() {
       const saved =
         mode.kind === 'edit'
           ? await updateMutation.mutateAsync({ id: mode.noteId, draft: finalDraft })
-          : await createMutation.mutateAsync({ draft: finalDraft })
+          : await createMutation.mutateAsync({
+              draft: finalDraft,
+              status: mode.kind === 'create' ? mode.status : undefined,
+            })
       go({ type: 'saved', noteId: saved.id })
     } catch (error) {
       if (error instanceof NoteValidationError) {
@@ -161,12 +168,22 @@ export function BoardPage() {
     }
   }
 
-  function handleMove(noteId: string, target: MoveTarget, reordered: Note[]) {
+  function handleMove(
+    noteId: string,
+    target: MoveTarget,
+    reordered: Note[],
+    failure = 'Не удалось сохранить порядок',
+  ) {
     setActionError(null)
-    moveMutation.mutate(
-      { id: noteId, target, reordered },
-      { onError: () => setActionError('Не удалось сохранить порядок') },
-    )
+    moveMutation.mutate({ id: noteId, target, reordered }, { onError: () => setActionError(failure) })
+  }
+
+  /** Выбор в панели: записка встаёт первой в новой колонке (docs/adr/0005). */
+  function handleStatusChange(note: Note, status: NoteStatus) {
+    if (note.status === status) return
+    // Соседи — из полного списка, а не из отфильтрованного.
+    const { target, reordered } = placeNote(notes, note.id, status, 0)
+    handleMove(note.id, target, reordered, 'Не удалось сменить статус')
   }
 
   const toggleTag = (tag: string) => {
@@ -186,18 +203,22 @@ export function BoardPage() {
             note={note}
             onEdit={() => request({ type: 'edit' })}
             onDelete={() => handleDelete(note)}
+            onStatusChange={(status) => handleStatusChange(note, status)}
           />
         </Sidebar>
       )
     }
   } else if (isFormMode(mode)) {
-    const focusKey = mode.kind === 'edit' ? `edit:${mode.noteId}` : 'create'
+    const focusKey = mode.kind === 'edit' ? `edit:${mode.noteId}` : `create:${mode.status}`
     sidebar = (
       <Sidebar
         heading={mode.kind === 'edit' ? 'Редактирование' : 'Новая записка'}
         focusKey={focusKey}
         onClose={() => request({ type: 'close' })}
       >
+        {mode.kind === 'create' && (
+          <p className={styles.column}>Колонка: {statusLabel(mode.status)}</p>
+        )}
         <NoteForm
           key={focusKey}
           draft={draft}
@@ -237,20 +258,27 @@ export function BoardPage() {
           {actionError}
         </p>
       )}
-      {boardQuery.isError ? (
-        <p role="alert" className={styles.error}>
-          Не удалось загрузить записки
-        </p>
-      ) : (
-        <NoteBoard
-          notes={visibleNotes}
-          hasActiveFilter={hasActiveFilter}
-          onResetFilter={resetFilter}
-          onOpenNote={(noteId) => request({ type: 'open', noteId })}
-          canReorder={!hasActiveFilter}
-          onMoveNote={handleMove}
-        />
-      )}
+      <div className={styles.layout}>
+        <div className={styles.board}>
+          {boardQuery.isError ? (
+            <p role="alert" className={styles.error}>
+              Не удалось загрузить записки
+            </p>
+          ) : (
+            <NoteBoard
+              notes={visibleNotes}
+              hasActiveFilter={hasActiveFilter}
+              onResetFilter={resetFilter}
+              onOpenNote={(noteId) => request({ type: 'open', noteId })}
+              canReorder={!hasActiveFilter}
+              onMoveNote={(noteId, target, reordered) => handleMove(noteId, target, reordered)}
+              onAddNote={(status) => request({ type: 'create', status })}
+            />
+          )}
+        </div>
+        {/* Фильтр на прогресс не влияет: считаются все записки (docs/spec.md). */}
+        <ProgressPanel items={tagProgress(notes, tags)} />
+      </div>
       {sidebar}
     </section>
   )

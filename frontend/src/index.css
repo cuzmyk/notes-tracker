@@ -4,45 +4,123 @@
   box-sizing: border-box;
 }
 
+/* Тема: цвета, радиусы и тени — только отсюда, компоненты берут переменные. */
 :root {
+  --text: #1e1b3a;
+  --text-muted: #6e6a8a;
+  --surface: #fff;
+  --app-bg: rgb(255 255 255 / 78%);
+  --border: #e6e3f2;
+  --track: #eeedf6;
+  --column-bg: rgb(244 242 252 / 70%);
+  --column-bg-active: #ece8ff;
+  --accent: #6d5cf6;
+  --accent-hover: #5a49e6;
+  --accent-soft: #f0edff;
+  --accent-soft-border: #cfc7ff;
+  --danger: #d1344b;
+  --danger-soft: #fff1f3;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-card: 0 1px 2px rgb(30 27 58 / 4%), 0 6px 16px rgb(30 27 58 / 6%);
+  --shadow-card-hover: 0 2px 4px rgb(30 27 58 / 6%), 0 10px 24px rgb(30 27 58 / 10%);
+
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
-  color: #1f2328;
-  background-color: #f6f8fa;
+  color: var(--text);
+  background: linear-gradient(135deg, #fde4f1 0%, #ece8ff 45%, #e1efff 100%) fixed;
+}
+
+/* Цвета плашек тегов: data-color ставит features/tagColor. */
+[data-color='purple'] {
+  --tag-bg: #f1e7ff;
+  --tag-fg: #7b3fd0;
+  --tag-bar: #a678ee;
+}
+
+[data-color='blue'] {
+  --tag-bg: #e0edff;
+  --tag-fg: #2b62d9;
+  --tag-bar: #4f8bf0;
+}
+
+[data-color='green'] {
+  --tag-bg: #dcf5e7;
+  --tag-fg: #1f7f4a;
+  --tag-bar: #3fb37a;
+}
+
+[data-color='pink'] {
+  --tag-bg: #fde3f3;
+  --tag-fg: #b8327f;
+  --tag-bar: #e46bb0;
+}
+
+[data-color='orange'] {
+  --tag-bg: #ffead9;
+  --tag-fg: #b45309;
+  --tag-bar: #f59e4b;
+}
+
+[data-color='teal'] {
+  --tag-bg: #d9f4f4;
+  --tag-fg: #11787a;
+  --tag-bar: #35b5b2;
 }
 
 body {
+  min-height: 100vh;
   margin: 0;
 }
 
 main {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 24px 16px;
+  max-width: 1440px;
+  margin: 32px auto;
+  padding: 24px 28px 32px;
+  background: var(--app-bg);
+  border: 1px solid rgb(255 255 255 / 70%);
+  border-radius: 24px;
+  box-shadow: 0 20px 60px rgb(76 60 160 / 10%);
+}
+
+@media (max-width: 1500px) {
+  main {
+    margin: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  main {
+    margin: 0;
+    padding: 16px 12px 24px;
+    border-radius: 0;
+  }
 }
 
 button,
 input,
-textarea {
+textarea,
+select {
   font: inherit;
 }
 
 /* Кнопки: общий вид для всех компонентов */
 .btn {
-  padding: 6px 14px;
+  padding: 7px 16px;
   color: inherit;
   cursor: pointer;
-  background: #fff;
-  border: 1px solid #d0d7de;
-  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
 }
 
 .btn:hover {
-  background: #f3f4f6;
+  background: var(--accent-soft);
 }
 
 .btn:focus-visible {
-  outline: 2px solid #0969da;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -53,19 +131,19 @@ textarea {
 
 .btn-primary {
   color: #fff;
-  background: #0969da;
-  border-color: #0969da;
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .btn-primary:hover {
-  background: #0860ca;
+  background: var(--accent-hover);
 }
 
 .btn-danger {
-  color: #cf222e;
-  border-color: #f0b8bc;
+  color: var(--danger);
+  border-color: #f3c2ca;
 }
 
 .btn-danger:hover {
-  background: #fff5f5;
+  background: var(--danger-soft);
 }

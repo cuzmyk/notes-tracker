@@ -10,6 +10,54 @@ export function groupByStatus(notes: readonly Note[]): Columns {
   return columns
 }
 
+export interface Slot {
+  status: NoteStatus
+  /** Индекс среди остальных записок колонки — как в placeNote. */
+  index: number
+}
+
+/** Где записка id стоит сейчас. */
+export function locate(columns: Columns, id: string): Slot | null {
+  for (const { value } of STATUSES) {
+    const index = columns[value].findIndex((note) => note.id === id)
+    if (index !== -1) return { status: value, index }
+  }
+  return null
+}
+
+export interface DropOver {
+  /** Колонка под карточкой. */
+  status: NoteStatus
+  /** Карточка под указателем; null — пустое место колонки. */
+  overId: string | null
+  /** Указатель ниже середины карточки overId. */
+  below: boolean
+}
+
+/**
+ * Куда встанет перетаскиваемая записка id, если навести её на over; null — место
+ * не меняется. В своей колонке карточка занимает место той, на которую наведена;
+ * в чужой встаёт перед ней или после неё (по половине карточки). Пустое место чужой
+ * колонки ставит её последней, своей — ничего не меняет: иначе карточка прыгала бы
+ * в конец в каждом промежутке между соседями.
+ */
+export function dropSlot(columns: Columns, id: string, over: DropOver): Slot | null {
+  const from = locate(columns, id)
+  if (!from) return null
+  const column = columns[over.status]
+  let index: number
+  if (over.overId === null) {
+    if (from.status === over.status) return null
+    index = column.length
+  } else {
+    const at = column.findIndex((note) => note.id === over.overId)
+    if (at === -1 || over.overId === id) return null
+    index = from.status === over.status ? at : at + (over.below ? 1 : 0)
+  }
+  if (from.status === over.status && from.index === index) return null
+  return { status: over.status, index }
+}
+
 export interface Placement {
   /** Тело перемещения: колонка и соседи в ней (docs/contract.md, «Порядок карточек»). */
   target: MoveTarget

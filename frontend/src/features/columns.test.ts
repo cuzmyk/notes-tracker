@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Note } from '../api/notesApi'
 import { makeNote } from '../test/makeNote'
-import { groupByStatus, placeNote } from './columns'
+import { dropSlot, groupByStatus, locate, placeNote } from './columns'
 
 const a = makeNote({ title: 'A', status: 'todo', position: 1024 })
 const b = makeNote({ title: 'B', status: 'todo', position: 2048 })
@@ -101,5 +101,71 @@ describe('placeNote: в другую колонку', () => {
 
     expect(titles(board)).toEqual(['A', 'X', 'B', 'C', 'Y'])
     expect(a.status).toBe('todo')
+  })
+})
+
+describe('locate', () => {
+  it('колонка и место записки; нет на доске — null', () => {
+    const columns = groupByStatus(board)
+
+    expect(locate(columns, b.id)).toEqual({ status: 'todo', index: 1 })
+    expect(locate(columns, y.id)).toEqual({ status: 'done', index: 1 })
+    expect(locate(columns, 'missing')).toBeNull()
+  })
+})
+
+describe('dropSlot', () => {
+  const columns = groupByStatus(board)
+
+  it('в своей колонке занимает место карточки, на которую наведена', () => {
+    expect(dropSlot(columns, a.id, { status: 'todo', overId: c.id, below: false })).toEqual({
+      status: 'todo',
+      index: 2,
+    })
+    expect(dropSlot(columns, c.id, { status: 'todo', overId: a.id, below: true })).toEqual({
+      status: 'todo',
+      index: 0,
+    })
+  })
+
+  it('в чужой колонке встаёт перед карточкой или после неё — по половине', () => {
+    expect(dropSlot(columns, a.id, { status: 'done', overId: y.id, below: false })).toEqual({
+      status: 'done',
+      index: 1,
+    })
+    expect(dropSlot(columns, a.id, { status: 'done', overId: y.id, below: true })).toEqual({
+      status: 'done',
+      index: 2,
+    })
+  })
+
+  it('пустое место чужой колонки — последней; пустая колонка — первой', () => {
+    expect(dropSlot(columns, a.id, { status: 'done', overId: null, below: false })).toEqual({
+      status: 'done',
+      index: 2,
+    })
+    expect(dropSlot(columns, a.id, { status: 'review', overId: null, below: false })).toEqual({
+      status: 'review',
+      index: 0,
+    })
+  })
+
+  it('место не меняется — null', () => {
+    // На себя, на пустое место своей колонки (промежуток между соседями) и на карточку не с доски.
+    expect(dropSlot(columns, a.id, { status: 'todo', overId: a.id, below: false })).toBeNull()
+    expect(dropSlot(columns, a.id, { status: 'todo', overId: null, below: false })).toBeNull()
+    expect(dropSlot(columns, a.id, { status: 'done', overId: 'missing', below: false })).toBeNull()
+    expect(dropSlot(columns, 'missing', { status: 'done', overId: x.id, below: false })).toBeNull()
+  })
+
+  it('результат годится для placeNote: карточка встаёт туда, куда навели', () => {
+    const slot = dropSlot(columns, a.id, { status: 'done', overId: x.id, below: true })
+    if (!slot) throw new Error('slot expected')
+
+    expect(columnTitles(placeNote(board, a.id, slot.status, slot.index).reordered).done).toEqual([
+      'X',
+      'A',
+      'Y',
+    ])
   })
 })

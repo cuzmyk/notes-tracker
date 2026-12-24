@@ -31,7 +31,7 @@ const seed = [
 const sidebar = () => screen.queryByRole('complementary')
 const cardTitles = () =>
   within(screen.getByRole('list', { name: 'Записки' }))
-    .getAllByRole('heading', { level: 2 })
+    .getAllByRole('heading', { level: 3 })
     .map((heading) => heading.textContent)
 const field = (name: string) => screen.getByRole('textbox', { name })
 

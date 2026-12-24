@@ -14,7 +14,7 @@ describe('NoteView', () => {
       updatedAt: '2026-10-25T12:00:00Z',
     })
 
-    render(<NoteView note={note} onEdit={vi.fn()} onDelete={vi.fn()} />)
+    render(<NoteView note={note} onEdit={vi.fn()} onDelete={vi.fn()} onStatusChange={vi.fn()} />)
 
     // Testing Library схлопывает пробелы и переводы строк в тексте узла.
     expect(screen.getByText(body.replace(/\s+/g, ' '))).toBeInTheDocument()
@@ -26,12 +26,37 @@ describe('NoteView', () => {
   it('кнопки «Редактировать» и «Удалить» вызывают обработчики', async () => {
     const onEdit = vi.fn()
     const onDelete = vi.fn()
-    render(<NoteView note={makeNote()} onEdit={onEdit} onDelete={onDelete} />)
+    render(<NoteView note={makeNote()} onEdit={onEdit} onDelete={onDelete} onStatusChange={vi.fn()} />)
 
     await userEvent.click(screen.getByRole('button', { name: 'Редактировать' }))
     await userEvent.click(screen.getByRole('button', { name: 'Удалить' }))
 
     expect(onEdit).toHaveBeenCalledOnce()
     expect(onDelete).toHaveBeenCalledOnce()
+  })
+
+  it('список «Статус» показывает текущий статус и сообщает о выборе другого', async () => {
+    const onStatusChange = vi.fn()
+    render(
+      <NoteView
+        note={makeNote({ status: 'in_progress' })}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onStatusChange={onStatusChange}
+      />,
+    )
+    const select = screen.getByRole('combobox', { name: 'Статус' })
+
+    expect(select).toHaveDisplayValue('В работе')
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'К работе',
+      'В работе',
+      'На проверке',
+      'Готово',
+    ])
+
+    await userEvent.selectOptions(select, 'Готово')
+
+    expect(onStatusChange).toHaveBeenCalledExactlyOnceWith('done')
   })
 })

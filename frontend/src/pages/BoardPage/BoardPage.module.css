@@ -2,7 +2,7 @@
   padding: 48px 16px;
   margin: 0;
   text-align: center;
-  color: #656d76;
+  color: var(--text-muted);
 }
 
 .toolbar {
@@ -14,10 +14,34 @@
 .hint {
   margin: 0 0 12px;
   font-size: 0.85rem;
-  color: #656d76;
+  color: var(--text-muted);
 }
 
 .error {
   margin: 0 0 12px;
-  color: #cf222e;
+  color: var(--danger);
+}
+
+/* Доска и панель прогресса: панель справа на широком экране, под доской — на узком. */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+@media (min-width: 1280px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+}
+
+.board {
+  min-width: 0;
+}
+
+.column {
+  margin: 0 0 16px;
+  font-size: 0.9rem;
+  color: var(--text-muted);
 }

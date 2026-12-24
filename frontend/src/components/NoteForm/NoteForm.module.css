@@ -18,7 +18,7 @@
 .field textarea {
   width: 100%;
   padding: 6px 10px;
-  border: 1px solid #d0d7de;
+  border: 1px solid var(--border);
   border-radius: 6px;
 }
 
@@ -28,24 +28,24 @@
 
 .field input:focus-visible,
 .field textarea:focus-visible {
-  outline: 2px solid #0969da;
+  outline: 2px solid var(--accent);
   outline-offset: 0;
 }
 
 .field [aria-invalid='true'] {
-  border-color: #cf222e;
+  border-color: var(--danger);
 }
 
 .error {
   margin: 0;
   font-size: 0.85rem;
-  color: #cf222e;
+  color: var(--danger);
 }
 
 .hint {
   margin: 0;
   font-size: 0.8rem;
-  color: #656d76;
+  color: var(--text-muted);
 }
 
 .tags {
@@ -63,8 +63,8 @@
   gap: 2px;
   padding: 2px 4px 2px 8px;
   font-size: 0.85rem;
-  color: #0550ae;
-  background: #ddf4ff;
+  color: var(--accent-hover);
+  background: var(--accent-soft);
   border-radius: 999px;
 }
 
@@ -81,11 +81,11 @@
 }
 
 .removeTag:hover {
-  background: #b6e3ff;
+  background: var(--accent-soft-border);
 }
 
 .removeTag:focus-visible {
-  outline: 2px solid #0969da;
+  outline: 2px solid var(--accent);
 }
 
 .actions {
