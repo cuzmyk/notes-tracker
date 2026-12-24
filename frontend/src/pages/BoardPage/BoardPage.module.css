@@ -5,10 +5,48 @@
   color: var(--text-muted);
 }
 
+/* Фильтр по тегам и «Новая записка» — одна строка: чипы слева, кнопка справа. */
 .toolbar {
   display: flex;
-  gap: 8px;
+  gap: 8px 16px;
+  align-items: flex-start;
   margin-bottom: 16px;
+}
+
+.filters {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Высотой с чип фильтра: тот же размер шрифта и те же отступы по вертикали. */
+.newNote {
+  flex: none;
+  margin-left: auto;
+  padding: 4px 14px;
+  font-size: 0.9rem;
+  border-radius: 999px;
+}
+
+.plus {
+  margin-left: 6px;
+  font-weight: 700;
+}
+
+/* На узком экране чипам нужна вся ширина: кнопка встаёт строкой над ними. */
+@media (max-width: 640px) {
+  .toolbar {
+    flex-direction: column;
+  }
+
+  .filters {
+    flex: none;
+    width: 100%;
+  }
+
+  .newNote {
+    order: -1;
+    margin-left: 0;
+  }
 }
 
 .hint {
