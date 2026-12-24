@@ -72,4 +72,4 @@ def delete_note(note_id: str, store: NoteStoreDep, user: CurrentUserDep) -> None
 def move_note(
     note_id: str, move: MoveRequest, store: NoteStoreDep, user: CurrentUserDep
 ) -> Note:
-    return store.move(user.id, note_id, move.prev_id, move.next_id)
+    return store.move(user.id, note_id, move.prev_id, move.next_id, move.status)

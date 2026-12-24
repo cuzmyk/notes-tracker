@@ -200,9 +200,13 @@ export interface components {
         };
         /**
          * MoveRequest
-         * @description Новые соседи записки в полном списке; null — край доски.
+         * @description Колонка и новые соседи записки в ней; null — край колонки.
+         *
+         *     Без status (или с null) записка остаётся в своей колонке.
          */
         MoveRequest: {
+            /** Status */
+            status?: ("todo" | "in_progress" | "review" | "done") | null;
             /** Previd */
             prevId: string | null;
             /** Nextid */
@@ -224,6 +228,11 @@ export interface components {
             body: string;
             /** Tags */
             tags: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "todo" | "in_progress" | "review" | "done";
             /** Position */
             position: number;
             /**
@@ -251,10 +260,18 @@ export interface components {
             body: string;
             /** Tags */
             tags?: string[];
+            /**
+             * Status
+             * @default todo
+             * @enum {string}
+             */
+            status: "todo" | "in_progress" | "review" | "done";
         };
         /**
          * NoteUpdate
          * @description Частичная правка: можно не присылать поле, но нельзя прислать null.
+         *
+         *     Статуса здесь нет: его меняет только перемещение (docs/adr/0005).
          */
         NoteUpdate: {
             /** Title */

@@ -139,6 +139,39 @@ class TestMove:
         )
         assert board(alice_client) == before
 
+    def test_bob_cannot_change_status_of_alice_note(
+        self, alice_client: TestClient, bob_client: TestClient, alice_note: str
+    ) -> None:
+        before = board(alice_client)
+        body = {"status": "done", "prevId": None, "nextId": None}
+
+        assert_same_as_missing(
+            bob_client, "POST", "/api/notes/{id}/move", alice_note, json=body
+        )
+        assert board(alice_client) == before
+
+    @pytest.mark.parametrize(
+        "notes", [[make_note(title="Алиса", status="done", position=1024)]]
+    )
+    def test_column_counts_only_own_notes(
+        self, alice_client: TestClient, bob_client: TestClient
+    ) -> None:
+        # В «Готово» у Алисы записка есть, у Боба колонка пуста: соседи не нужны.
+        bob_note = bob_client.post("/api/notes", json={"title": "Боб"}).json()["id"]
+        before = board(alice_client)
+
+        response = bob_client.post(
+            f"/api/notes/{bob_note}/move",
+            json={"status": "done", "prevId": None, "nextId": None},
+        )
+
+        assert response.status_code == 200
+        assert (response.json()["status"], response.json()["position"]) == (
+            "done",
+            1024,
+        )
+        assert board(alice_client) == before
+
     @pytest.mark.parametrize("field", ["prevId", "nextId"])
     def test_alice_note_cannot_be_neighbour_of_bob_note(
         self,
@@ -191,6 +224,16 @@ class TestCreate:
     def test_positions_count_among_own_notes(self, bob_client: TestClient) -> None:
         # У Алисы есть записка с позицией 1024, но у Боба доска пуста.
         response = bob_client.post("/api/notes", json={"title": "Первая"})
+
+        assert response.json()["position"] == 1024
+
+    @pytest.mark.parametrize(
+        "notes", [[make_note(title="Алиса", status="review", position=4096)]]
+    )
+    def test_column_start_counts_among_own_notes(self, bob_client: TestClient) -> None:
+        response = bob_client.post(
+            "/api/notes", json={"title": "Первая", "status": "review"}
+        )
 
         assert response.json()["position"] == 1024
 

@@ -1,6 +1,6 @@
 """Схемы записки — исполняемая версия docs/contract.md."""
 
-from typing import Annotated, Any, Self
+from typing import Annotated, Any, Literal, Self, get_args
 from uuid import UUID
 
 from pydantic import (
@@ -18,6 +18,14 @@ TITLE_MAX_LENGTH = 120
 BODY_MAX_LENGTH = 5000
 TAGS_MAX_COUNT = 10
 TAG_MAX_LENGTH = 30
+
+# Статусы в порядке колонок доски (docs/adr/0005). Единственный список на бэке:
+# ограничение ck_notes_status_known в миграции его повторяет, совпадение держит
+# tests/test_migrations.py. Новый статус — новая миграция и правка фронта
+# (frontend/src/features/statuses.ts).
+NoteStatus = Literal["todo", "in_progress", "review", "done"]
+NOTE_STATUSES: tuple[str, ...] = get_args(NoteStatus)
+STATUS_MAX_LENGTH = 16
 
 
 def unique_tags(tags: list[str]) -> list[str]:
@@ -49,10 +57,14 @@ class NoteCreate(CamelModel):
     title: Title
     body: Body = ""
     tags: Tags = Field(default_factory=list)
+    status: NoteStatus = "todo"
 
 
 class NoteUpdate(CamelModel):
-    """Частичная правка: можно не присылать поле, но нельзя прислать null."""
+    """Частичная правка: можно не присылать поле, но нельзя прислать null.
+
+    Статуса здесь нет: его меняет только перемещение (docs/adr/0005).
+    """
 
     title: Title | None = None
     body: Body | None = None
@@ -67,8 +79,12 @@ class NoteUpdate(CamelModel):
 
 
 class MoveRequest(CamelModel):
-    """Новые соседи записки в полном списке; null — край доски."""
+    """Колонка и новые соседи записки в ней; null — край колонки.
 
+    Без status (или с null) записка остаётся в своей колонке.
+    """
+
+    status: NoteStatus | None = None
     prev_id: UUID | None
     next_id: UUID | None
 
@@ -86,6 +102,7 @@ class Note(CamelModel):
     title: Title
     body: Body
     tags: Tags
+    status: NoteStatus
     position: float
     created_at: AwareDatetime
     updated_at: AwareDatetime

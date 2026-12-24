@@ -14,6 +14,7 @@ function note(id: string, position: number, title: string, overrides: Partial<No
     title,
     body: `Текст записки «${title}»`,
     tags: [],
+    status: 'todo',
     position,
     createdAt: '2026-10-01T12:00:00Z',
     updatedAt: '2026-10-25T12:00:00Z',

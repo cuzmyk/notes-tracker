@@ -8,7 +8,16 @@ from app.positions import MIN_POSITION_GAP
 from app.schemas.notes import Note
 from tests.factories import CREATED_AT, FakeClock, iso, make_note
 
-NOTE_KEYS = {"id", "title", "body", "tags", "position", "createdAt", "updatedAt"}
+NOTE_KEYS = {
+    "id",
+    "title",
+    "body",
+    "tags",
+    "status",
+    "position",
+    "createdAt",
+    "updatedAt",
+}
 
 
 def titles(client: TestClient, query: str = "") -> list[str]:
@@ -23,6 +32,14 @@ def positions(client: TestClient) -> dict[str, float]:
 
 def error_fields(response: Any) -> list[list[str | int]]:
     return [error["loc"] for error in response.json()["detail"]]
+
+
+def board(client: TestClient) -> dict[str, tuple[str, float]]:
+    """Заголовок → (статус, позиция) для каждой записки."""
+    return {
+        note["title"]: (note["status"], note["position"])
+        for note in client.get("/api/notes").json()
+    }
 
 
 # ---------- GET /api/notes ----------
@@ -47,7 +64,21 @@ class TestListNotes:
 
         assert set(first) == NOTE_KEYS
         assert first["id"] == str(notes[1].id)
+        assert first["status"] == "todo"
         assert first["createdAt"] == first["updatedAt"] == iso(CREATED_AT)
+
+    @pytest.mark.parametrize(
+        "notes",
+        [
+            [
+                make_note(title="Готово", status="done", position=1024),
+                make_note(title="К работе", status="todo", position=2048),
+            ]
+        ],
+    )
+    def test_all_statuses_in_one_list_by_position(self, client: TestClient) -> None:
+        assert board(client) == {"Готово": ("done", 1024), "К работе": ("todo", 2048)}
+        assert titles(client) == ["Готово", "К работе"]
 
     @pytest.mark.parametrize("notes", [[]])
     def test_empty_board(self, client: TestClient) -> None:
@@ -138,12 +169,37 @@ class TestCreateNote:
         assert set(note) == NOTE_KEYS
         assert (note["title"], note["body"], note["tags"]) == ("Новая", "текст", [])
         assert note["createdAt"] == note["updatedAt"] == iso(clock.now)
+        assert note["status"] == "todo"
 
     def test_goes_to_the_start_of_the_board(self, client: TestClient) -> None:
         note = client.post("/api/notes", json={"title": "Новая"}).json()
 
         assert note["position"] == 2048 - 1024
         assert titles(client) == ["Новая", "Была"]
+
+    @pytest.mark.parametrize(
+        "notes",
+        [
+            [
+                make_note(title="Была", position=2048),
+                make_note(title="Готовая", status="done", position=8192),
+            ]
+        ],
+    )
+    def test_goes_to_the_start_of_its_column(self, client: TestClient) -> None:
+        note = client.post(
+            "/api/notes", json={"title": "Новая", "status": "done"}
+        ).json()
+
+        assert (note["status"], note["position"]) == ("done", 8192 - 1024)
+        assert board(client)["Была"] == ("todo", 2048)
+
+    def test_in_empty_column_gets_1024(self, client: TestClient) -> None:
+        note = client.post(
+            "/api/notes", json={"title": "Новая", "status": "review"}
+        ).json()
+
+        assert (note["status"], note["position"]) == ("review", 1024)
 
     @pytest.mark.parametrize("notes", [[]])
     def test_on_empty_board_gets_1024(self, client: TestClient) -> None:
@@ -183,6 +239,8 @@ class TestCreateNote:
             ({"title": "Т", "body": "я" * 5001}, ["body", "body"]),
             ({"title": "Т", "tags": [f"т{i}" for i in range(11)]}, ["body", "tags"]),
             ({"title": "Т", "tags": ["дом", "я" * 31]}, ["body", "tags", 1]),
+            ({"title": "Т", "status": "later"}, ["body", "status"]),
+            ({"title": "Т", "status": None}, ["body", "status"]),
         ],
     )
     def test_invalid_data_gives_422_with_field_path(
@@ -243,6 +301,16 @@ class TestUpdateNote:
             f"/api/notes/{note_id}", json={"title": "Старый", "tags": ["ДОМ"]}
         ).json()
 
+        assert note["updatedAt"] == iso(CREATED_AT)
+
+    def test_status_is_not_applied(
+        self, client: TestClient, note_id: str, clock: FakeClock
+    ) -> None:
+        # Статус меняет только перемещение (docs/adr/0005).
+        clock.advance()
+        note = client.patch(f"/api/notes/{note_id}", json={"status": "done"}).json()
+
+        assert note["status"] == "todo"
         assert note["updatedAt"] == iso(CREATED_AT)
 
     @pytest.mark.parametrize("bad_id", [str(uuid4()), "not-a-uuid"])
@@ -366,7 +434,7 @@ class TestMoveNote:
             ]
         ],
     )
-    def test_exhausted_gap_renumbers_all_notes_in_new_order(
+    def test_exhausted_gap_renumbers_column_in_new_order(
         self, client: TestClient, ids: dict[str, str]
     ) -> None:
         note = self.move(client, ids, "C", "A", "B").json()
@@ -447,3 +515,149 @@ class TestMoveNote:
 
         assert response.status_code == 200
         assert response.json()["position"] == 1024
+
+
+class TestMoveBetweenColumns:
+    """Смена статуса перемещением: соседи — из целевой колонки (docs/adr/0005)."""
+
+    @pytest.fixture
+    def notes(self) -> list[Note]:
+        return [
+            make_note(title="A", position=1024),
+            make_note(title="B", position=2048),
+            make_note(title="X", status="done", position=1536),
+            make_note(title="Y", status="done", position=4096),
+        ]
+
+    @pytest.fixture
+    def ids(self, notes: list[Note]) -> dict[str, str]:
+        return {note.title: str(note.id) for note in notes}
+
+    def move(
+        self,
+        client: TestClient,
+        ids: dict[str, str],
+        title: str,
+        status: str | None,
+        prev: str | None,
+        next_: str | None,
+    ) -> Any:
+        body: dict[str, Any] = {
+            "prevId": prev and ids[prev],
+            "nextId": next_ and ids[next_],
+        }
+        if status is not None:
+            body["status"] = status
+        return client.post(f"/api/notes/{ids[title]}/move", json=body)
+
+    def test_between_neighbours_of_another_column(
+        self, client: TestClient, ids: dict[str, str], clock: FakeClock
+    ) -> None:
+        clock.advance()
+        response = self.move(client, ids, "A", "done", "X", "Y")
+
+        assert response.status_code == 200
+        note = response.json()
+        assert (note["status"], note["position"]) == ("done", (1536 + 4096) / 2)
+        # Дата изменения — только для правки содержимого.
+        assert note["updatedAt"] == iso(CREATED_AT)
+        assert board(client) == {
+            "A": ("done", 2816),
+            "B": ("todo", 2048),
+            "X": ("done", 1536),
+            "Y": ("done", 4096),
+        }
+
+    def test_to_start_and_end_of_another_column(
+        self, client: TestClient, ids: dict[str, str]
+    ) -> None:
+        assert self.move(client, ids, "A", "done", None, "X").json()["position"] == 512
+        assert self.move(client, ids, "B", "done", "Y", None).json()["position"] == 5120
+
+    def test_to_empty_column_with_both_neighbours_null(
+        self, client: TestClient, ids: dict[str, str]
+    ) -> None:
+        note = self.move(client, ids, "A", "review", None, None).json()
+
+        assert (note["status"], note["position"]) == ("review", 1024)
+
+    def test_last_note_of_column_may_move_with_both_neighbours_null(
+        self, client: TestClient, ids: dict[str, str]
+    ) -> None:
+        # В «Готово» две записки; после переноса X в «На проверке» Y там одна.
+        self.move(client, ids, "X", "review", None, None)
+
+        response = self.move(client, ids, "Y", None, None, None)
+
+        assert response.status_code == 200
+        assert board(client)["Y"] == ("done", 1024)
+
+    def test_without_status_stays_in_its_column(
+        self, client: TestClient, ids: dict[str, str]
+    ) -> None:
+        note = self.move(client, ids, "Y", None, None, "X").json()
+
+        assert (note["status"], note["position"]) == ("done", 512)
+
+    @pytest.mark.parametrize(
+        ("status", "prev", "next_", "field"),
+        [
+            ("done", "B", None, "prevId"),
+            ("done", None, "B", "nextId"),
+            (None, "X", None, "prevId"),
+            ("done", None, None, "nextId"),
+            ("todo", None, None, "nextId"),
+        ],
+    )
+    def test_neighbours_outside_target_column_give_422(
+        self,
+        client: TestClient,
+        ids: dict[str, str],
+        status: str | None,
+        prev: str | None,
+        next_: str | None,
+        field: str,
+    ) -> None:
+        before = board(client)
+
+        response = self.move(client, ids, "A", status, prev, next_)
+
+        assert response.status_code == 422
+        assert error_fields(response) == [["body", field]]
+        assert board(client) == before
+
+    def test_unknown_status_gives_422(
+        self, client: TestClient, ids: dict[str, str]
+    ) -> None:
+        response = client.post(
+            f"/api/notes/{ids['A']}/move",
+            json={"status": "later", "prevId": None, "nextId": ids["X"]},
+        )
+
+        assert response.status_code == 422
+        assert error_fields(response) == [["body", "status"]]
+
+    @pytest.mark.parametrize(
+        "notes",
+        [
+            [
+                make_note(title="A", position=1024.5),
+                # Не кратна 1024: перенумерация всей доски сдвинула бы её.
+                make_note(title="B", position=9000),
+                make_note(title="X", status="done", position=1024),
+                make_note(title="Y", status="done", position=1024 + MIN_POSITION_GAP),
+            ]
+        ],
+    )
+    def test_exhausted_gap_renumbers_only_target_column(
+        self, client: TestClient, ids: dict[str, str]
+    ) -> None:
+        note = self.move(client, ids, "A", "done", "X", "Y").json()
+
+        assert note["position"] == 2048
+        assert board(client) == {
+            "X": ("done", 1024),
+            "A": ("done", 2048),
+            "Y": ("done", 3072),
+            "B": ("todo", 9000),
+        }
